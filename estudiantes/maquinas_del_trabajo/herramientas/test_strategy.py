@@ -110,6 +110,28 @@ class PruebasStrategy(unittest.TestCase):
         repetidas = {nombre: n for nombre, n in compilaciones.items() if int(n) > 1}
         self.assertEqual(repetidas, {})
 
+    def test_cargar_pesos(self):
+        import tempfile
+
+        import numpy as np
+
+        from evaluacion import N_BASE, N_PESOS
+
+        with tempfile.TemporaryDirectory() as carpeta:
+            self.assertIsNone(strategy.cargar_pesos(carpeta))  # sin archivo: pesos a mano
+            ruta = Path(carpeta) / strategy.ARCHIVO_PESOS
+            np.savez(ruta, pesos=np.arange(N_PESOS, dtype=np.float32))
+            self.assertEqual(strategy.cargar_pesos(carpeta).tolist(), list(range(N_PESOS)))
+            np.savez(ruta, pesos=np.zeros(7))
+            with self.assertRaises(ValueError):
+                strategy.cargar_pesos(carpeta)
+            # Un archivo malo no tumba preparar: se juega con los pesos a mano.
+            with mock.patch("traceback.print_exc"):
+                strategy.preparar(SimpleNamespace(**{**vars(CONFIG), "carpeta_datos": Path(carpeta)}))
+            self.assertEqual(len(strategy.bot.memoria.pesos), N_BASE)
+        strategy.preparar(CONFIG)  # deja el bot de verdad para las demás pruebas
+        self.assertEqual(len(strategy.bot.memoria.pesos), N_PESOS)  # con su tabla de data/
+
     def test_posiciones_raras(self):
         for e in muestrear(1000, 12, sinteticas=1.0):
             self.assertLegal(strategy.jugar(e, 0.05), e)

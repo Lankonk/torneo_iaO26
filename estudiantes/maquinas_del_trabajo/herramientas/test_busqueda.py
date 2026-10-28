@@ -35,6 +35,12 @@ def memoria_simple():
     return m
 
 
+def memoria_con(usar_tt, ordenar):
+    m = crear_memoria(bits_tt=16)
+    m.opciones[:] = (usar_tt, ordenar)
+    return m
+
+
 def negamax_en_ply_1(m, tab, pts, color, prof, alfa, beta):
     """Llama a negamax con la posición en el ply 1 (en la raíz la TT nunca corta)."""
     m.tabs[1] = tab
@@ -99,7 +105,7 @@ class PruebasTablaYOrden(unittest.TestCase):
         for e in muestrear(30, 6):
             tab, pts, color = desde_estado(e)
             v_simple, _ = buscar(memoria_simple(), tab, pts, color, 3)
-            v_completa, _ = buscar(crear_memoria(bits_tt=16), tab, pts, color, 3)
+            v_completa, _ = buscar(memoria_con(1, 1), tab, pts, color, 3)
             self.assertAlmostEqual(v_completa, v_simple, delta=1e-9, msg=e.a_dict())
 
     def test_valores_iguales_con_cortes_de_tt(self):
@@ -108,7 +114,7 @@ class PruebasTablaYOrden(unittest.TestCase):
         for e in muestrear(20, 9, sinteticas=0, ply_min=20, ply_max=60):
             tab, pts, color = desde_estado(e)
             v_simple, _ = buscar(memoria_simple(), tab, pts, color, 4)
-            v_completa, _ = buscar(crear_memoria(bits_tt=16), tab, pts, color, 4)
+            v_completa, _ = buscar(memoria_con(1, 1), tab, pts, color, 4)
             self.assertAlmostEqual(v_completa, v_simple, delta=1e-9, msg=e.a_dict())
 
     def test_tt_respeta_el_tipo_de_cota(self):
@@ -146,7 +152,7 @@ class PruebasTablaYOrden(unittest.TestCase):
             m = memoria_simple()
             buscar(m, tab, pts, color, 4)
             nodos_simple += int(m.contadores[0])
-            m = crear_memoria(bits_tt=16)
+            m = memoria_con(1, 1)
             buscar(m, tab, pts, color, 4)
             nodos_completa += int(m.contadores[0])
         self.assertLessEqual(nodos_completa, 0.6 * nodos_simple, (nodos_completa, nodos_simple))
