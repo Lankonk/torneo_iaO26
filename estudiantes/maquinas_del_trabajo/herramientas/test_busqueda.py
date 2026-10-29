@@ -35,9 +35,11 @@ def memoria_simple():
     return m
 
 
-def memoria_con(usar_tt, ordenar):
+def memoria_con(usar_tt, ordenar, *otras):
+    """Memoria con las opciones dadas (las que no se dan, apagadas)."""
     m = crear_memoria(bits_tt=16)
-    m.opciones[:] = (usar_tt, ordenar)
+    m.opciones[:] = 0
+    m.opciones[: 2 + len(otras)] = (usar_tt, ordenar, *otras)
     return m
 
 
@@ -144,6 +146,28 @@ class PruebasTablaYOrden(unittest.TestCase):
             tt_guardar(m, h, 1, 0.123, EXACTO, -1)
             self.assertAlmostEqual(negamax_en_ply_1(m, tab, pts, color, 2, -1.0, 1.0), v, delta=1e-9)
         self.assertGreater(probadas, 5)
+
+    def test_opciones_exactas_dan_el_mismo_valor(self):
+        # Ataques malos al final y PVS solo cambian el orden y las ventanas: el valor es el mismo.
+        for e in muestrear(20, 11, sinteticas=0, ply_min=20, ply_max=60):
+            tab, pts, color = desde_estado(e)
+            for prof in (3, 4):
+                v_simple, _ = buscar(memoria_simple(), tab, pts, color, prof)
+                for otras in ((1, 0), (0, 1), (1, 1)):
+                    v, _ = buscar(memoria_con(1, 1, *otras), tab, pts, color, prof)
+                    self.assertAlmostEqual(v, v_simple, delta=1e-9, msg=(otras, prof, e.a_dict()))
+
+    def test_lmr_juega_legal_con_menos_nodos(self):
+        nodos = {0: 0, 1: 0}
+        for e in muestrear(15, 12, sinteticas=0, ply_min=20, ply_max=60):
+            tab, pts, color = desde_estado(e)
+            legales = {str(j) for j in e.jugadas()}
+            for lmr in (0, 1):
+                m = memoria_con(1, 1, 1, 1, lmr)
+                r = profundizar(m, tab, pts, color, 1e6, 1e6, prof_max=5)
+                self.assertIn(texto_jugada(r.jugada), legales)
+                nodos[lmr] += r.nodos
+        self.assertLess(nodos[1], nodos[0], nodos)
 
     def test_menos_nodos(self):
         nodos_simple = nodos_completa = 0

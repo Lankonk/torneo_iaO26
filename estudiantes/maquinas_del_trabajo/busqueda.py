@@ -41,6 +41,9 @@ EXACTO, INFERIOR, SUPERIOR = 1, 2, 3  # tipos de valor guardado en la TT
 MAX_NODOS = 2**62
 L, U = -1.0, 1.0  # cotas de cualquier valor: Star1 las necesita
 VENTANA_ASPIRACION = 0.1
+EPS_NULA = 1e-7  # ancho de la ventana «nula» de PVS (los valores son continuos)
+LMR_PROF_MIN = 3  # LMR: solo si quedan al menos 3 plies
+LMR_DESDE = 4  # LMR: solo desde la 5.ª jugada del orden (índice 4)
 # Se empieza otra profundidad si, según cuánto creció la anterior, cabría en FACTOR_ITERACION
 # veces lo que queda del tiempo blando. Una iteración cortada igual aporta su mejor jugada.
 FACTOR_ITERACION = 4.0  # medido en la arena: 75 % contra 58 % con 1.5
@@ -67,7 +70,7 @@ Memoria = namedtuple(
         "pesos",  # float64: pesos de la evaluación (N_BASE, o N_PESOS con tabla de patrones)
         "contadores",  # int64[3]: nodos, abortado, generación
         "limites",  # float64[2]: hora límite (perf_counter) y máximo de nodos
-        "opciones",  # int64[2]: usar TT, ordenar
+        "opciones",  # int64[5]: usar TT, ordenar, ataques malos al final, PVS, LMR
         "raiz",  # int64[2]: mejor jugada de la raíz que subió α (−1 si ninguna), jugadas terminadas
     ],
 )
@@ -95,7 +98,7 @@ def crear_memoria(bits_tt: int = BITS_TT, pesos=None) -> Memoria:
         pesos=np.array(PESOS_F2 if pesos is None else pesos, dtype=np.float64),
         contadores=np.zeros(3, np.int64),
         limites=np.array([np.inf, float(MAX_NODOS)]),
-        opciones=np.array([1, 1], np.int64),
+        opciones=np.array([1, 1, 0, 0, 0], np.int64),
         raiz=np.array([-1, 0], np.int64),
     )
 
@@ -180,7 +183,10 @@ def ordenar(m, ply, n, color, jugada_tt):
         elif tab[d] != VACIA:
             p = prob_jugada(tab, color, o, d)
             ganancia = p * _valor_peon(m, d, 1 - color) - (1.0 - p) * _valor_peon(m, o, color)
-            puntaje = ATAQUE + int(1000.0 * ganancia)
+            if ganancia < 0.0 and m.opciones[2] != 0:
+                puntaje = int(1000.0 * ganancia)  # ataque que se espera perder: al final
+            else:
+                puntaje = ATAQUE + int(1000.0 * ganancia)
         elif cod == m.killers[ply, 0]:
             puntaje = KILLER
         elif cod == m.killers[ply, 1]:
@@ -240,6 +246,8 @@ def negamax(m, ply, prof, alfa, beta, color):
     ordenar_jugadas = m.opciones[1] != 0
     if ordenar_jugadas:
         ordenar(m, ply, n, color, jugada_tt)
+    usar_pvs = m.opciones[3] != 0
+    usar_lmr = m.opciones[4] != 0
 
     alfa_original = alfa
     tab_hijo = m.tabs[ply + 1]
@@ -259,34 +267,53 @@ def negamax(m, ply, prof, alfa, beta, color):
         o = origenes[i]
         d = destinos[i]
         sin_combate = tab[d] == VACIA
-        if sin_combate:
-            # Sin combate `gana` no importa. Se pasa una variable y no la constante True:
-            # con la constante numba compilaría `hacer` dos veces (más tiempo de preparar).
-            m.claves[ply + 1] = hacer(tab, pts, color, o, d, sin_combate, h, tab_hijo, pts_hijo)
-            valor = -negamax(m, ply + 1, prof - 1, -beta, -alfa, 1 - color)
-        else:
-            # Star1: primero el resultado más probable (A), con la ventana que garantiza
-            # que si A ya decide (corte o falla), B no se busca.
-            p = prob_jugada(tab, color, o, d)
-            gana_a = p >= 0.5
-            pa = p if gana_a else 1.0 - p
-            pb = 1.0 - pa
-            m.claves[ply + 1] = hacer(tab, pts, color, o, d, gana_a, h, tab_hijo, pts_hijo)
-            a_a = max((alfa - pb * U) / pa, L)
-            b_a = min((beta - pb * L) / pa, U)
-            v_a = -negamax(m, ply + 1, prof - 1, -b_a, -a_a, 1 - color)
-            if v_a >= b_a:
-                valor = pa * v_a + pb * L  # cota inferior, ya ≥ β
-            elif v_a <= a_a:
-                valor = pa * v_a + pb * U  # cota superior, ya ≤ α
+        # Primer intento: ventana completa para la primera jugada; con PVS, ventana nula para
+        # las demás; con LMR, además un ply menos para las tranquilas tardías. Si el intento
+        # dice que la jugada podría mejorar α, se repite completo (profundidad y ventana).
+        prof_hijo = prof - 1
+        beta_intento = beta
+        if usar_pvs and i > 0:
+            beta_intento = min(alfa + EPS_NULA, beta)
+        if (
+            usar_lmr and ordenar_jugadas and ply > 0 and i >= LMR_DESDE and prof >= LMR_PROF_MIN
+            and sin_combate and puntajes[i] < KILLER - 1
+        ):
+            prof_hijo = prof - 2
+            beta_intento = min(alfa + EPS_NULA, beta)
+        while True:
+            if sin_combate:
+                # Sin combate `gana` no importa. Se pasa una variable y no la constante True:
+                # con la constante numba compilaría `hacer` dos veces (más tiempo de preparar).
+                m.claves[ply + 1] = hacer(tab, pts, color, o, d, sin_combate, h, tab_hijo, pts_hijo)
+                valor = -negamax(m, ply + 1, prof_hijo, -beta_intento, -alfa, 1 - color)
             else:
-                m.claves[ply + 1] = hacer(tab, pts, color, o, d, not gana_a, h, tab_hijo, pts_hijo)
-                a_b = max((alfa - pa * v_a) / pb, L)
-                b_b = min((beta - pa * v_a) / pb, U)
-                v_b = -negamax(m, ply + 1, prof - 1, -b_b, -a_b, 1 - color)
-                valor = pa * v_a + pb * v_b
-        if m.contadores[1] != 0:
-            return 0.0
+                # Star1: primero el resultado más probable (A), con la ventana que garantiza
+                # que si A ya decide (corte o falla), B no se busca.
+                p = prob_jugada(tab, color, o, d)
+                gana_a = p >= 0.5
+                pa = p if gana_a else 1.0 - p
+                pb = 1.0 - pa
+                m.claves[ply + 1] = hacer(tab, pts, color, o, d, gana_a, h, tab_hijo, pts_hijo)
+                a_a = max((alfa - pb * U) / pa, L)
+                b_a = min((beta_intento - pb * L) / pa, U)
+                v_a = -negamax(m, ply + 1, prof_hijo, -b_a, -a_a, 1 - color)
+                if v_a >= b_a:
+                    valor = pa * v_a + pb * L  # cota inferior, ya ≥ β
+                elif v_a <= a_a:
+                    valor = pa * v_a + pb * U  # cota superior, ya ≤ α
+                else:
+                    m.claves[ply + 1] = hacer(tab, pts, color, o, d, not gana_a, h, tab_hijo, pts_hijo)
+                    a_b = max((alfa - pa * v_a) / pb, L)
+                    b_b = min((beta_intento - pa * v_a) / pb, U)
+                    v_b = -negamax(m, ply + 1, prof_hijo, -b_b, -a_b, 1 - color)
+                    valor = pa * v_a + pb * v_b
+            if m.contadores[1] != 0:
+                return 0.0
+            completo = prof_hijo == prof - 1
+            if valor <= alfa or (completo and (beta_intento >= beta or valor >= beta)):
+                break
+            prof_hijo = prof - 1
+            beta_intento = beta
         cod = o * CASILLAS + d
         if ply == 0:
             m.raiz[1] += 1
