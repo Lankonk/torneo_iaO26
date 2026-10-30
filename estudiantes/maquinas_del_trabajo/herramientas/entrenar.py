@@ -10,6 +10,10 @@ etiqueta que mezcla quién ganó la partida con el valor que le dio nuestra bús
 `λ·(valor + 1)/2 + (1 − λ)·ganó` (diseño § 5.1; el resultado solo es muy ruidoso por los
 dados). Se aparta el 20 % de las PARTIDAS (no de las posiciones) para validar contra el
 resultado real, y se imprime la pérdida y el acierto de los pesos actuales y de los ajustados.
+
+Si los datos traen las posiciones (`tabs`, `ptss`, `colores`), los rasgos y patrones se
+recalculan con el código actual de `evaluacion.py`: así se entrena con rasgos nuevos sin volver
+a jugar las partidas.
 """
 
 import argparse
@@ -20,7 +24,17 @@ import numpy as np
 from scipy import sparse
 from scipy.optimize import minimize
 
-from evaluacion import I_PATRONES, N_BASE, N_PATRONES, N_PESOS, NOMBRES, PESOS_F2
+from evaluacion import (
+    I_PATRONES,
+    MAX_PEONES,
+    N_BASE,
+    N_PATRONES,
+    N_PESOS,
+    NOMBRES,
+    PESOS_F2,
+    patrones,
+    rasgos,
+)
 
 # Punto de partida: los pesos a mano con la tabla de patrones en cero.
 INICIALES = np.concatenate([PESOS_F2, np.zeros(N_PATRONES)])
@@ -37,6 +51,27 @@ def matriz(X: np.ndarray, indices: np.ndarray, signos: np.ndarray) -> sparse.csr
         shape=(len(X), N_PESOS - I_PATRONES),
     )
     return sparse.hstack([sparse.csr_matrix(np.asarray(X, np.float64)), patrones], format="csr")
+
+
+def recalcular(tabs, ptss, colores) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(X, indices, signos) de cada posición con el código actual de la evaluación."""
+    n = len(tabs)
+    X = np.empty((n, N_BASE), np.float32)
+    indices = np.full((n, MAX_PEONES), -1, np.int32)
+    signos = np.zeros((n, MAX_PEONES), np.int8)
+    salida = np.empty(N_BASE)
+    indices_peon = np.empty(MAX_PEONES, np.int64)
+    signos_peon = np.empty(MAX_PEONES, np.int64)
+    tabs = np.asarray(tabs, np.int8)
+    ptss = np.asarray(ptss, np.int64)
+    for k in range(n):
+        color = int(colores[k])
+        rasgos(tabs[k], ptss[k], color, salida)
+        X[k] = salida
+        m = patrones(tabs[k], color, indices_peon, signos_peon)
+        indices[k, :m] = indices_peon[:m]
+        signos[k, :m] = signos_peon[:m]
+    return X, indices, signos
 
 
 def perdida(X, y: np.ndarray, pesos: np.ndarray, l2=0.0) -> float:
@@ -88,12 +123,20 @@ def main(argv: list[str] | None = None) -> int:
     desplazamiento = 0
     for archivo in args.datos:
         datos = np.load(archivo)
-        Xs.append(datos["X"].astype(np.float64))
+        if "tabs" in datos:
+            X_archivo, indices_archivo, signos_archivo = recalcular(
+                datos["tabs"], datos["ptss"], datos["colores"]
+            )
+        elif datos["X"].shape[1] == N_BASE:
+            X_archivo, indices_archivo, signos_archivo = datos["X"], datos["indices"], datos["signos"]
+        else:
+            sys.exit(f"{archivo}: tiene {datos['X'].shape[1]} rasgos y no trae posiciones")
+        Xs.append(X_archivo.astype(np.float64))
         ys.append(datos["y"].astype(np.float64))
         vs.append(datos["v"].astype(np.float64) if "v" in datos else np.full(len(datos["y"]), np.nan))
         ids.append(datos["partida"] + desplazamiento)
-        indices.append(datos["indices"])
-        signos.append(datos["signos"] * (not args.sin_patrones))
+        indices.append(indices_archivo)
+        signos.append(signos_archivo * (not args.sin_patrones))
         desplazamiento = ids[-1].max() + 1
     X = matriz(np.concatenate(Xs), np.concatenate(indices), np.concatenate(signos))
     y, ids = np.concatenate(ys), np.concatenate(ids)

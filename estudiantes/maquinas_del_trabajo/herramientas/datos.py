@@ -34,9 +34,10 @@ from herramientas.rival_montecarlo import Montecarlo
 from motor_rapido import desde_estado, texto_jugada
 
 CARPETA = Path(__file__).resolve().parent.parent
-# Por posición: rasgos (N_BASE), quién ganó, valor de la búsqueda, y por peón el lugar de su
-# patrón y su signo (+1 del bando que mueve, −1 del rival; relleno −1 y 0).
-Datos = namedtuple("Datos", ["X", "y", "v", "indices", "signos"])
+# Por posición: rasgos (N_BASE), quién ganó, valor de la búsqueda, por peón el lugar de su
+# patrón y su signo (+1 del bando que mueve, −1 del rival; relleno −1 y 0), y la posición misma
+# (tablero, puntos y bando que mueve): con ella `entrenar` recalcula los rasgos si cambian.
+Datos = namedtuple("Datos", ["X", "y", "v", "indices", "signos", "tabs", "ptss", "colores"])
 
 
 def partida_para_datos(
@@ -59,7 +60,7 @@ def partida_para_datos(
         )
     memorias = {color: crear_memoria(bits_tt=18, pesos=pesos) for color in nuestros}
     usado_rival = 0.0
-    filas, turnos, valores, indices, signos = [], [], [], [], []
+    filas, turnos, valores, indices, signos, posiciones = [], [], [], [], [], []
     salida = np.empty(N_BASE)
     indices_peon = np.empty(MAX_PEONES, np.int64)
     signos_peon = np.empty(MAX_PEONES, np.int64)
@@ -76,6 +77,7 @@ def partida_para_datos(
             indices.append(np.concatenate([indices_peon[:n], np.full(MAX_PEONES - n, -1)]))
             signos.append(np.concatenate([signos_peon[:n], np.zeros(MAX_PEONES - n, np.int64)]))
             turnos.append(estado.turno)
+            posiciones.append((tab, pts, color))
             if estado.turno in nuestros:
                 r = profundizar(memorias[estado.turno], tab, pts, color, 100.0, 100.0, max_nodos=nodos)
                 texto = texto_jugada(r.jugada)
@@ -96,6 +98,9 @@ def partida_para_datos(
         v=np.array(valores, dtype=np.float32),
         indices=np.array(indices, dtype=np.int32).reshape(-1, MAX_PEONES),
         signos=np.array(signos, dtype=np.int8).reshape(-1, MAX_PEONES),
+        tabs=np.array([t for t, _, _ in posiciones], dtype=np.int8).reshape(-1, 81),
+        ptss=np.array([p for _, p, _ in posiciones], dtype=np.int8).reshape(-1, 2),
+        colores=np.array([c for _, _, c in posiciones], dtype=np.int8),
     )
 
 

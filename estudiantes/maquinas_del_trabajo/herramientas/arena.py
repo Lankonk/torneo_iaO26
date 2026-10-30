@@ -172,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--partidas", type=int, default=40, help="total (máximo con --sprt)")
     parser.add_argument("--procesos", type=int, default=6)
     parser.add_argument("--semilla", type=int, default=1)
-    parser.add_argument("--reloj", type=float, default=30.0)
+    parser.add_argument("--reloj", type=float, help="segundos por bando (30; sin límite con --nodos)")
     parser.add_argument("--reloj-rival", type=float, help="si es distinto del nuestro")
     parser.add_argument("--rival", choices=["montecarlo", "nuestro"], default="montecarlo")
     parser.add_argument("--peso", action="append", default=[], help="NOMBRE=valor (nuestro)")
@@ -191,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--beta", type=float, default=0.1)
     args = parser.parse_args(argv)
 
+    if args.reloj is None:
+        # Con nodos fijos el reloj no debe decidir partidas: si la máquina va cargada, el bando
+        # que busca más nodos perdería por tiempo y el resultado saldría inflado.
+        args.reloj = SIN_LIMITE_S if args.nodos is not None or args.nodos_rival is not None else 30.0
     if (args.nodos_rival is not None or args.opciones_rival is not None) and args.rival != "nuestro":
         parser.error("--nodos-rival y --opciones-rival solo aplican con --rival nuestro")
     serie = Serie(
