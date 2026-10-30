@@ -23,11 +23,10 @@ from evaluacion import (
     N_BASE,
     N_PESOS,
     PESOS_F2,
-    evaluar,
     patrones,
-    _cono,
     rasgos,
 )
+from herramientas.desde_python import cono, evaluar
 from herramientas.posiciones import muestrear, posicion
 from motor_rapido import desde_estado
 
@@ -215,10 +214,10 @@ class PruebasEvaluacion(unittest.TestCase):
         ]
         for negras, esperado in casos:
             tab, _, _ = arreglos(["e5", "a2"], negras, "blancas")
-            self.assertEqual(_cono(tab, 4 * 9 + 4, 0, 4), esperado, negras)
+            self.assertEqual(cono(tab, 4 * 9 + 4, 0, 4), esperado, negras)
         # Un peón propio en el cono no intercepta, pero el corredor ya no es seguro.
         tab, _, _ = arreglos(["e5", "f7"], ["a9"], "blancas")
-        self.assertEqual(_cono(tab, 4 * 9 + 4, 0, 4), (0, True))
+        self.assertEqual(cono(tab, 4 * 9 + 4, 0, 4), (0, True))
 
     def test_ataques_a_mano(self):
         # e5 (apoyado por d4) puede atacar d6 y f6, sin apoyo: p = 0.65 cada uno (2p − 1 = 0.3).
@@ -291,7 +290,7 @@ class PruebasEvaluacion(unittest.TestCase):
             if tab[c] != color + 1:
                 continue
             avance = c // 9 if color == 0 else 8 - c // 9
-            if 8 - avance <= CORREDOR_MAX and not _cono(tab, c, color, avance)[1]:
+            if 8 - avance <= CORREDOR_MAX and not cono(tab, c, color, avance)[1]:
                 if mejor is None or avance > mejor[0]:
                     mejor = (avance, c)
         self.assertIsNotNone(mejor, estado.a_dict())

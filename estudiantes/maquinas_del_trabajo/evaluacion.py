@@ -46,7 +46,7 @@ import math
 import numpy as np
 from numba import njit
 
-from motor_rapido import CASILLAS, LADO, PUNTOS_PARA_GANAR, VACIA, apoyo, prob_combate
+from motor_rapido import CASILLAS, LADO, PUNTOS_PARA_GANAR, VACIA, apoyo, njit_interna, prob_combate
 
 I_MATERIAL = 0
 I_PUNTO_1 = 1
@@ -136,7 +136,7 @@ PESOS_F2 = np.array(
 )  # sin tabla de patrones: esa sale del entrenamiento (N_PESOS valores en total)
 
 
-@njit
+@njit_interna
 def _valor_puntos(puntos, pesos):
     if puntos == 0:
         return 0.0
@@ -145,7 +145,7 @@ def _valor_puntos(puntos, pesos):
     return pesos[I_PUNTO_2]
 
 
-@njit
+@njit_interna
 def _insertar(m0, m1, m2, d):
     """Las tres distancias más chicas (m0 ≤ m1 ≤ m2) después de ver una nueva, `d`."""
     if d < m0:
@@ -157,7 +157,7 @@ def _insertar(m0, m1, m2, d):
     return m0, m1, m2
 
 
-@njit
+@njit_interna
 def _patron(tab, c, duenio):
     """Lugar en la tabla de patrones del peón de `duenio` en la casilla `c`."""
     codigo = 0
@@ -172,7 +172,7 @@ def _patron(tab, c, duenio):
     return (avance * COLUMNAS_TABLA + columna) * PATRONES_POR_REGION + codigo
 
 
-@njit
+@njit_interna
 def _cono(tab, c, duenio, avance):
     """(interceptores, ocupado) del peón de `duenio` en `c`, mirando hasta su meta.
 
@@ -202,7 +202,7 @@ def _cono(tab, c, duenio, avance):
     return interceptores, ocupado
 
 
-@njit
+@njit_interna
 def _ataques(tab, c, duenio, apoyo_propio):
     """(mejor, suma) de los ataques que tiene el peón en `c`: el mayor 2p − 1 (−1 si no puede
     atacar) y la suma de los 2p − 1 positivos."""
@@ -223,7 +223,7 @@ def _ataques(tab, c, duenio, apoyo_propio):
     return mejor, suma
 
 
-@njit
+@njit_interna
 def _jugadas_para_ganar(m0, m1, m2, puntos):
     """Mínimo de jugadas para anotar lo que falta con los peones más cercanos a la meta."""
     faltan = PUNTOS_PARA_GANAR - puntos
@@ -235,7 +235,7 @@ def _jugadas_para_ganar(m0, m1, m2, puntos):
     return total
 
 
-@njit
+@njit_interna
 def _decidida(sa0, sa1, sa2, sb0, sb1, sb2, a0, a1, a2, b0, b1, b2, pts, color):
     """Jugadas `n` de una carrera decidida: n > 0 si gana el que mueve, −n si gana el rival,
     0 si no está decidida. sa/sb: distancias de los corredores seguros; a/b: de todos los peones
@@ -249,7 +249,7 @@ def _decidida(sa0, sa1, sa2, sb0, sb1, sb2, a0, a1, a2, b0, b1, b2, pts, color):
     return 0
 
 
-@njit
+@njit_interna
 def evaluar(tab, pts, color, pesos):
     """Valor en [−0.95, 0.95] para el bando `color`, que es el que mueve (o ±0.965 − 0.0001·n
     si la carrera ya está decidida; ver el principio del módulo).

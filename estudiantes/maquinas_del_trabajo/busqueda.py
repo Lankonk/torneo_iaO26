@@ -29,6 +29,7 @@ from motor_rapido import (
     clave,
     generar,
     hacer,
+    njit_interna,
     prob_jugada,
     tiene_jugada,
 )
@@ -102,7 +103,7 @@ def crear_memoria(bits_tt: int = BITS_TT, pesos=None) -> Memoria:
     )
 
 
-@njit
+@njit_interna
 def ahora():
     """Reloj de pared dentro de numba (para cortar la búsqueda a tiempo)."""
     with numba.objmode(t="float64"):
@@ -116,12 +117,12 @@ def ahora():
 # confunde con la misma posición.
 
 
-@njit
+@njit_interna
 def _cubeta(m, h):
     return np.int64(h & np.uint64(m.tt_clave.shape[0] - 2))
 
 
-@njit
+@njit_interna
 def tt_buscar(m, h):
     """Índice del lugar de la TT que tiene la posición `h`, o −1 si no está."""
     i = _cubeta(m, h)
@@ -132,7 +133,7 @@ def tt_buscar(m, h):
     return -1
 
 
-@njit
+@njit_interna
 def tt_guardar(m, h, prof, valor, tipo, jugada):
     """Guarda un resultado en la TT (en el lugar 0 si lo merece; si no, en el lugar 1)."""
     i = _cubeta(m, h)
@@ -158,7 +159,7 @@ ATAQUE = 10_000_000
 KILLER = 1_000_000
 
 
-@njit
+@njit_interna
 def _valor_peon(m, casilla, duenio):
     """Valor aproximado de un peón para ordenar ataques: material + avance."""
     fila = casilla // LADO
@@ -166,7 +167,7 @@ def _valor_peon(m, casilla, duenio):
     return m.pesos[I_MATERIAL] + m.pesos[I_AVANCE + avance]
 
 
-@njit
+@njit_interna
 def ordenar(m, ply, n, color, jugada_tt):
     """Llena `m.puntajes[ply, :n]` (más alto = se busca antes)."""
     tab = m.tabs[ply]

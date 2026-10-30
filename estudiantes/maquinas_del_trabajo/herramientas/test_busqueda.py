@@ -21,9 +21,8 @@ from busqueda import (
     crear_memoria,
     negamax,
     profundizar,
-    tt_buscar,
-    tt_guardar,
 )
+from herramientas.desde_python import tt_buscar, tt_guardar
 from herramientas.posiciones import expectimax, muestrear, posicion
 from motor_rapido import clave, codigo, desde_estado, texto_jugada
 

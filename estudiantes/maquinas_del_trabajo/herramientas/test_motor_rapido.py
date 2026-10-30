@@ -10,6 +10,7 @@ import numpy as np
 from motor import nucleo
 
 import motor_rapido as mr
+from herramientas import desde_python
 from herramientas.posiciones import muestrear
 from herramientas.validar_motor import discrepancias
 
@@ -52,7 +53,7 @@ class PruebasMotorRapido(unittest.TestCase):
             tab, _, _ = mr.desde_estado(e)
             for color in (0, 1):
                 hay = nucleo.generar(tab, color, origenes, destinos) > 0
-                self.assertEqual(mr.tiene_jugada(tab, color), hay, e.a_dict())
+                self.assertEqual(desde_python.tiene_jugada(tab, color), hay, e.a_dict())
                 vistos.add(hay)
         self.assertEqual(vistos, {True, False}, "la muestra debe tener bandos sin jugadas")
 

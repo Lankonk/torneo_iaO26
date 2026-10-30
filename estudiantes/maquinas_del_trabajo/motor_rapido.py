@@ -22,6 +22,11 @@ partida es un proceso nuevo, así que se compilan en `preparar`.
 import numpy as np
 from numba import njit
 
+# Para las funciones que en la liga solo se llaman desde otras funciones numba: sin la envoltura
+# que permite llamarlas desde Python, `preparar` compila menos (~14 % menos tiempo, medido). Las
+# pruebas y herramientas que las necesitan desde Python usan `herramientas/desde_python.py`.
+njit_interna = njit(no_cpython_wrapper=True)
+
 VACIA = 0
 LADO = 9
 CASILLAS = LADO * LADO
@@ -52,7 +57,7 @@ Z_TURNO = _Z[2 * CASILLAS]
 Z_PUNTOS = _Z[2 * CASILLAS + 1 :].reshape(2, PUNTOS_PARA_GANAR + 1)
 
 
-@njit
+@njit_interna
 def paso(color):
     """Dirección «adelante»: +1 fila para Blancas, −1 para Negras."""
     return 1 if color == 0 else -1
@@ -88,7 +93,7 @@ def generar(tab, color, origenes, destinos):
     return n
 
 
-@njit
+@njit_interna
 def tiene_jugada(tab, color):
     """True si `color` tiene al menos una jugada legal (para en la primera que encuentra)."""
     pieza = color + 1
@@ -107,7 +112,7 @@ def tiene_jugada(tab, color):
     return False
 
 
-@njit
+@njit_interna
 def apoyo(tab, casilla, color):
     """Peones propios en las dos casillas diagonales de atrás de `casilla` (0, 1 o 2)."""
     fila = casilla // LADO - paso(color)
@@ -123,14 +128,14 @@ def apoyo(tab, casilla, color):
     return total
 
 
-@njit
+@njit_interna
 def prob_combate(apoyo_atacante, apoyo_defensor):
     """p = clip(0.5 + 0.15·(apoyo_atacante − apoyo_defensor), 0.2, 0.9)."""
     p = 0.5 + 0.15 * (apoyo_atacante - apoyo_defensor)
     return min(max(p, 0.2), 0.9)
 
 
-@njit
+@njit_interna
 def prob_jugada(tab, color, origen, destino):
     """Probabilidad de que la jugada salga bien: p si es ataque, 1.0 si no."""
     if tab[destino] == VACIA:
@@ -153,7 +158,7 @@ def clave(tab, color, pts) -> np.uint64:
     return np.uint64(h)
 
 
-@njit
+@njit_interna
 def hacer(tab, pts, color, origen, destino, gana, h, tab_hijo, pts_hijo):
     """Escribe en `tab_hijo`/`pts_hijo` la posición después de la jugada y regresa su clave.
 
