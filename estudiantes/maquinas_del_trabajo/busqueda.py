@@ -98,7 +98,8 @@ def crear_memoria(bits_tt: int = BITS_TT, pesos=None) -> Memoria:
         pesos=np.array(PESOS_F2 if pesos is None else pesos, dtype=np.float64),
         contadores=np.zeros(3, np.int64),
         limites=np.array([np.inf, float(MAX_NODOS)]),
-        opciones=np.array([1, 1, 0, 0, 0], np.int64),
+        # PVS y LMR quedan apagados: PVS sube los nodos y LMR no ganó en la arena (ver INFORME).
+        opciones=np.array([1, 1, 1, 0, 0], np.int64),
         raiz=np.array([-1, 0], np.int64),
     )
 
