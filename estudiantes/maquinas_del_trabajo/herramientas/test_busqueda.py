@@ -147,27 +147,14 @@ class PruebasTablaYOrden(unittest.TestCase):
             self.assertAlmostEqual(negamax_en_ply_1(m, tab, pts, color, 2, -1.0, 1.0), v, delta=1e-9)
         self.assertGreater(probadas, 5)
 
-    def test_opciones_exactas_dan_el_mismo_valor(self):
-        # Ataques malos al final y PVS solo cambian el orden y las ventanas: el valor es el mismo.
+    def test_ataques_malos_al_final_dan_el_mismo_valor(self):
+        # Mandar al final los ataques que se espera perder solo cambia el orden: el valor es el mismo.
         for e in muestrear(20, 11, sinteticas=0, ply_min=20, ply_max=60):
             tab, pts, color = desde_estado(e)
             for prof in (3, 4):
                 v_simple, _ = buscar(memoria_simple(), tab, pts, color, prof)
-                for otras in ((1, 0), (0, 1), (1, 1)):
-                    v, _ = buscar(memoria_con(1, 1, *otras), tab, pts, color, prof)
-                    self.assertAlmostEqual(v, v_simple, delta=1e-9, msg=(otras, prof, e.a_dict()))
-
-    def test_lmr_juega_legal_con_menos_nodos(self):
-        nodos = {0: 0, 1: 0}
-        for e in muestrear(15, 12, sinteticas=0, ply_min=20, ply_max=60):
-            tab, pts, color = desde_estado(e)
-            legales = {str(j) for j in e.jugadas()}
-            for lmr in (0, 1):
-                m = memoria_con(1, 1, 1, 1, lmr)
-                r = profundizar(m, tab, pts, color, 1e6, 1e6, prof_max=5)
-                self.assertIn(texto_jugada(r.jugada), legales)
-                nodos[lmr] += r.nodos
-        self.assertLess(nodos[1], nodos[0], nodos)
+                v, _ = buscar(memoria_con(1, 1, 1), tab, pts, color, prof)
+                self.assertAlmostEqual(v, v_simple, delta=1e-9, msg=(prof, e.a_dict()))
 
     def test_menos_nodos(self):
         nodos_simple = nodos_completa = 0

@@ -138,18 +138,19 @@ def prob_jugada(tab, color, origen, destino):
     return prob_combate(apoyo(tab, origen, color), apoyo(tab, destino, 1 - color))
 
 
-@njit
-def clave(tab, color, pts):
-    """Hash Zobrist de 64 bits (piezas, turno y puntos), igual al oficial."""
-    h = np.uint64(0)
-    for c in range(CASILLAS):
-        if tab[c] != VACIA:
-            h ^= Z_PIEZAS[tab[c] - 1, c]
+def clave(tab, color, pts) -> np.uint64:
+    """Hash Zobrist de 64 bits (piezas, turno y puntos), igual al oficial.
+
+    Es Python con numpy y no numba: solo se calcula una vez por jugada (en la raíz; adentro de la
+    búsqueda la actualiza `hacer`), así que compilarla solo alargaría `preparar`.
+    """
+    ocupadas = np.flatnonzero(tab != VACIA)
+    h = np.bitwise_xor.reduce(Z_PIEZAS[tab[ocupadas] - 1, ocupadas], initial=np.uint64(0))
     if color == 1:
         h ^= Z_TURNO
     h ^= Z_PUNTOS[0, pts[0]]
     h ^= Z_PUNTOS[1, pts[1]]
-    return h
+    return np.uint64(h)
 
 
 @njit
@@ -159,8 +160,12 @@ def hacer(tab, pts, color, origen, destino, gana, h, tab_hijo, pts_hijo):
     `h` es la clave de la posición actual; `tab` y `pts` no cambian. `gana` solo importa si la
     jugada es un ataque. La clave regresada ya tiene el turno del otro bando.
     """
-    tab_hijo[:] = tab
-    pts_hijo[:] = pts
+    # Copia con bucles y no con `tab_hijo[:] = tab`: la asignación por rebanada obliga a numba a
+    # compilar la revisión de formas con su mensaje de error, y eso alarga `preparar` ~0.8 s.
+    for c in range(CASILLAS):
+        tab_hijo[c] = tab[c]
+    pts_hijo[0] = pts[0]
+    pts_hijo[1] = pts[1]
     h ^= Z_TURNO
     h ^= Z_PIEZAS[color, origen]
     tab_hijo[origen] = VACIA

@@ -2,7 +2,7 @@
 
 Uso (desde estudiantes/maquinas_del_trabajo/):
     ../../.venv/bin/python -m herramientas.nodos_a_profundidad
-    ../../.venv/bin/python -m herramientas.nodos_a_profundidad --prof 6 --opciones 1,1,1,0,0
+    ../../.venv/bin/python -m herramientas.nodos_a_profundidad --prof 6 --opciones 1,1,0
 
 Busca con profundización iterativa hasta `--prof` en posiciones fijas de medio juego (memoria
 nueva en cada una, sin límite de tiempo) con los pesos de `data/pesos.npz`. El número de nodos
@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prof", type=int, default=6)
     parser.add_argument("--posiciones", type=int, default=30)
     parser.add_argument("--semilla", type=int, default=5)
-    parser.add_argument("--opciones", help="valores de memoria.opciones, p. ej. 1,1,1,0,0")
+    parser.add_argument("--opciones", help="valores de memoria.opciones, p. ej. 1,1,0")
     args = parser.parse_args(argv)
 
     pesos = cargar_pesos("data")
