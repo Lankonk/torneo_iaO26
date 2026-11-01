@@ -9,6 +9,8 @@
   entre dos victorias se prefiere la más corta y entre dos derrotas la más larga.
 - Último punto en las hojas: si el siguiente punto decide la partida y un peón lo anota sin
   combate en la jugada que sigue, la hoja ya sabe quién gana (`_ultimo_punto`).
+- Caché de evaluaciones: a una hoja se llega muchas veces por otro orden de jugadas (~1 de cada
+  3). Su evaluación se guarda por clave Zobrist y se reusa: el valor es el mismo, solo más rápido.
 
 Todo el estado de la búsqueda vive en una `Memoria` de arreglos preasignados (nada se crea
 por nodo): el tablero de cada ply, las jugadas generadas, la tabla de transposición, etc.
@@ -41,6 +43,10 @@ from motor_rapido import (
 MAX_PLY = 64  # ningún camino de la búsqueda pasa de aquí (protege los arreglos por ply)
 PROF_MAX = 60
 BITS_TT = 22  # 4 M lugares en la tabla de transposición (≈ 88 MB)
+# 256 K lugares en la caché de evaluaciones (4 MB). Medido en la Mac: 2^18 reusa el 33 % de las
+# hojas y da +23 % de nodos/s; 2^16 +19 %, 2^20 +14 % (una tabla más grande ya no cabe en la
+# caché del procesador).
+BITS_EV = 18
 PERDIDA_POR_PLY = 0.0005
 EXACTO, INFERIOR, SUPERIOR = 1, 2, 3  # tipos de valor guardado en la TT
 MAX_NODOS = 2**62
@@ -72,9 +78,11 @@ Memoria = namedtuple(
         "pesos",  # float64: pesos de la evaluación (N_BASE, o N_PESOS con tabla de patrones)
         "contadores",  # int64[3]: nodos, abortado, generación
         "limites",  # float64[2]: hora límite (perf_counter) y máximo de nodos
-        "opciones",  # int64[4]: usar TT, ordenar, ataques que se espera perder al final,
-        # último punto en las hojas
+        "opciones",  # int64[5]: usar TT, ordenar, ataques que se espera perder al final,
+        # último punto en las hojas, caché de evaluaciones
         "raiz",  # int64[2]: mejor jugada de la raíz que subió α (−1 si ninguna), jugadas terminadas
+        "ev_clave",  # uint64[2^BITS_EV]: caché de evaluaciones, clave de la hoja en cada lugar
+        "ev_valor",  # float64[2^BITS_EV]: y su evaluación
     ],
 )
 
@@ -103,8 +111,11 @@ def crear_memoria(bits_tt: int = BITS_TT, pesos=None) -> Memoria:
         limites=np.array([np.inf, float(MAX_NODOS)]),
         # PVS y LMR se probaron y se quitaron: PVS subía los nodos y LMR no ganó en la arena
         # (ver INFORME); su código, además, alargaba `preparar`.
-        opciones=np.array([1, 1, 1, 1], np.int64),
+        opciones=np.array([1, 1, 1, 1, 1], np.int64),
         raiz=np.array([-1, 0], np.int64),
+        # Clave 0 en los lugares vacíos: ninguna posición real tiene esa clave (1 en 2^64).
+        ev_clave=np.zeros(2**BITS_EV, np.uint64),
+        ev_valor=np.zeros(2**BITS_EV, np.float64),
     )
 
 
@@ -277,7 +288,16 @@ def negamax(m, ply, prof, alfa, beta, color):
                 return 1.0 - PERDIDA_POR_PLY * (ply + 1)
             if ultimo < 0:  # el rival anota dos plies después
                 return -(1.0 - PERDIDA_POR_PLY * (ply + 2))
-        return evaluar(tab, pts, color, m.pesos)
+        if m.opciones[4] == 0:
+            return evaluar(tab, pts, color, m.pesos)
+        h = m.claves[ply]  # incluye tablero, puntos y quién mueve: todo lo que lee evaluar
+        lugar = np.int64(h & np.uint64(m.ev_clave.shape[0] - 1))
+        if m.ev_clave[lugar] == h:
+            return m.ev_valor[lugar]
+        valor = evaluar(tab, pts, color, m.pesos)
+        m.ev_clave[lugar] = h
+        m.ev_valor[lugar] = valor
+        return valor
 
     h = m.claves[ply]
     usar_tt = m.opciones[0] != 0

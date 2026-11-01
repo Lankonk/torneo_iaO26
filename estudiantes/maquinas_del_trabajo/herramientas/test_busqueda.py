@@ -193,6 +193,19 @@ class PruebasTablaYOrden(unittest.TestCase):
             self.assertAlmostEqual(v_regla, v_busqueda, delta=1e-12, msg=e.a_dict())
         self.assertGreater(min(probadas.values()), 30, probadas)
 
+    def test_cache_de_evaluaciones_no_cambia_la_busqueda(self):
+        # La misma memoria toda la serie, como en una partida: la caché guarda de una búsqueda
+        # a la siguiente. Con y sin caché: misma jugada, mismo valor, mismos nodos.
+        con, sin = crear_memoria(bits_tt=16), crear_memoria(bits_tt=16)
+        sin.opciones[4] = 0
+        for e in muestrear(40, 23, sinteticas=0.25, ply_min=10):
+            tab, pts, color = desde_estado(e)
+            a = profundizar(con, tab, pts, color, 1e6, 1e6, max_nodos=20_000)
+            b = profundizar(sin, tab, pts, color, 1e6, 1e6, max_nodos=20_000)
+            self.assertEqual((a.jugada, a.valor, a.prof, a.nodos), (b.jugada, b.valor, b.prof, b.nodos))
+        self.assertGreater(np.count_nonzero(con.ev_clave), 1000)
+        self.assertEqual(np.count_nonzero(sin.ev_clave), 0)
+
     def test_menos_nodos(self):
         nodos_simple = nodos_completa = 0
         for e in muestrear(20, 7, sinteticas=0, ply_min=20, ply_max=60):
