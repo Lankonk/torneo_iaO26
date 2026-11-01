@@ -7,6 +7,7 @@ una tiene una envoltura `@njit` trivial que solo se compila cuando una prueba o 
 
 from numba import njit
 
+from busqueda import _ultimo_punto
 from busqueda import tt_buscar as _tt_buscar
 from busqueda import tt_guardar as _tt_guardar
 from evaluacion import _cono as _cono_interna
@@ -39,6 +40,11 @@ def evaluar(tab, pts, color, pesos):
 @njit
 def cono(tab, c, duenio, avance):
     return _cono_interna(tab, c, duenio, avance)
+
+
+@njit
+def ultimo_punto(tab, pts, color):
+    return _ultimo_punto(tab, pts, color)
 
 
 @njit

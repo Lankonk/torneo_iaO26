@@ -9,10 +9,13 @@ jugada (unos milisegundos por jugada con Docker). Por eso:
   la estimación depende de los peones que nos quedan y de los puntos ya anotados.
 
 `blando` es lo que queremos pensar; `duro` es el corte que nunca se pasa (3 veces `blando`).
+`ESCALA_TIEMPO` multiplica `blando`: la estimación de jugadas es conservadora y las partidas
+terminaban con 4–8 s sin usar además de la reserva.
 """
 
 RESERVA_S = 3.5
 COSTO_FIJO_S = 0.015
+ESCALA_TIEMPO = 1.0
 
 
 def jugadas_restantes(peones_propios: int, puntos_totales: int) -> int:
@@ -20,12 +23,14 @@ def jugadas_restantes(peones_propios: int, puntos_totales: int) -> int:
     return min(max(int(1.5 * peones_propios) + 6 - 2 * puntos_totales, 8), 70)
 
 
-def presupuesto(tiempo_restante: float, peones_propios: int, puntos_totales: int) -> tuple[float, float]:
+def presupuesto(
+    tiempo_restante: float, peones_propios: int, puntos_totales: int, escala: float = ESCALA_TIEMPO
+) -> tuple[float, float]:
     """(blando, duro) en segundos para esta jugada. (0, 0) si ya solo queda la reserva."""
     n = jugadas_restantes(peones_propios, puntos_totales)
     util = tiempo_restante - RESERVA_S - COSTO_FIJO_S * n
     if util <= 0:
         return 0.0, 0.0
-    blando = util / n
+    blando = min(escala * util / n, util)
     duro = min(3 * blando, tiempo_restante - RESERVA_S)
     return blando, duro

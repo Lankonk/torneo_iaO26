@@ -36,7 +36,7 @@ numba.core.config.reload_config()
 from busqueda import crear_memoria, profundizar  # noqa: E402 (después de configurar numba)
 from evaluacion import N_BASE, N_PESOS  # noqa: E402
 from motor_rapido import desde_estado, texto_jugada  # noqa: E402
-from reloj import presupuesto  # noqa: E402
+from reloj import ESCALA_TIEMPO, presupuesto  # noqa: E402
 
 
 class Bot:
@@ -50,6 +50,7 @@ class Bot:
         profundizar(self.memoria, tab, pts, color, blando=10.0, duro=10.0, prof_max=3)
         self.segundos_preparar = time.perf_counter() - inicio
         self.segundos_preparar_total = None  # con la importación; lo pone `preparar`
+        self.escala_tiempo = ESCALA_TIEMPO  # la arena la cambia para comparar repartos
         self.primera_jugada = True
         self.ya_avisamos = False
 
@@ -60,7 +61,9 @@ class Bot:
         try:
             tab, pts, color = desde_estado(estado)
             peones_propios = int(np.count_nonzero(tab == color + 1))
-            blando, duro = presupuesto(tiempo_restante, peones_propios, int(pts.sum()))
+            blando, duro = presupuesto(
+                tiempo_restante, peones_propios, int(pts.sum()), self.escala_tiempo
+            )
             r = profundizar(self.memoria, tab, pts, color, blando, duro)
             jugada = texto_jugada(r.jugada)
             if jugada not in legales:

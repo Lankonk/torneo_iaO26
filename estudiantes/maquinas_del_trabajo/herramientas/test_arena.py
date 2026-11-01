@@ -100,7 +100,7 @@ class PruebasArena(unittest.TestCase):
         serie = Serie(
             rival="nuestro", cambios={}, cambios_rival={}, pesos=None, pesos_rival=None,
             nodos=2000, nodos_rival=2000, reloj=30.0, reloj_rival=30.0, factor=4.0,
-            opciones=None, opciones_rival=None,
+            opciones=None, opciones_rival=None, escala=None, escala_rival=None,
         )
         par = _jugar_par((9, serie))
         self.assertEqual(len(par), 2)
