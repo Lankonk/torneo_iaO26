@@ -26,7 +26,7 @@ from evaluacion import (
     patrones,
     rasgos,
 )
-from herramientas.desde_python import cono, evaluar
+from herramientas.desde_python import apoyo_eval, apoyo_motor, cono, evaluar
 from herramientas.posiciones import muestrear, posicion
 from motor_rapido import desde_estado
 
@@ -145,6 +145,38 @@ class PruebasEvaluacion(unittest.TestCase):
         self.assertIn((17 * 3**8 + 4624, 1), lista_de_patrones(tab, 0))
         # Desde Negras, el mismo peón cuenta en contra.
         self.assertIn((17 * 3**8 + 4624, -1), lista_de_patrones(tab, 1))
+
+    def test_patron_con_tablas_igual_a_la_formula(self):
+        # `_patron` usa tablas precalculadas: debe dar lo mismo que la fórmula directa
+        # (código en base 3 de las 8 vecinas vistas desde el dueño, reflejo en la columna e).
+        from evaluacion import (
+            COLUMNAS_TABLA, ESPEJO, PATRONES_POR_REGION, POTENCIAS, VALOR_PIEZA, VECINAS,
+        )
+
+        for tab, _, color in self.posiciones[:1000]:
+            esperados = []
+            for c in range(81):
+                if tab[c] == 0:
+                    continue
+                d = int(tab[c]) - 1
+                codigo = 0
+                for k in range(8):
+                    codigo += int(VALOR_PIEZA[d, tab[VECINAS[d, c, k]]]) * int(POTENCIAS[d, c, k])
+                fila, col = divmod(c, 9)
+                if col == COLUMNAS_TABLA - 1:
+                    codigo = min(codigo, int(ESPEJO[codigo]))
+                avance = fila if d == 0 else 8 - fila
+                region = avance * COLUMNAS_TABLA + min(col, 8 - col)
+                esperados.append((region * PATRONES_POR_REGION + codigo, 1 if d == color else -1))
+            self.assertEqual(lista_de_patrones(tab, color), sorted(esperados))
+
+    def test_apoyo_con_tablas_igual_al_motor(self):
+        # La evaluación cuenta el apoyo con casillas precalculadas: igual que el motor en todas
+        # las casillas (con peón o sin él) y para los dos dueños.
+        for tab, _, _ in self.posiciones[:1000]:
+            for c in range(81):
+                for duenio in (0, 1):
+                    self.assertEqual(apoyo_eval(tab, c, duenio), apoyo_motor(tab, c, duenio))
 
     def test_patrones_simetricos(self):
         for tab, pts, color in self.posiciones[:500]:

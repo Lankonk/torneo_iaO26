@@ -10,8 +10,10 @@ from numba import njit
 from busqueda import _ultimo_punto
 from busqueda import tt_buscar as _tt_buscar
 from busqueda import tt_guardar as _tt_guardar
+from evaluacion import _apoyo as _apoyo_eval
 from evaluacion import _cono as _cono_interna
 from evaluacion import evaluar as _evaluar
+from motor_rapido import apoyo as _apoyo_motor
 from motor_rapido import hacer as _hacer
 from motor_rapido import prob_jugada as _prob_jugada
 from motor_rapido import tiene_jugada as _tiene_jugada
@@ -35,6 +37,16 @@ def hacer(tab, pts, color, origen, destino, gana, h, tab_hijo, pts_hijo):
 @njit
 def evaluar(tab, pts, color, pesos):
     return _evaluar(tab, pts, color, pesos)
+
+
+@njit
+def apoyo_motor(tab, c, duenio):
+    return _apoyo_motor(tab, c, duenio)
+
+
+@njit
+def apoyo_eval(tab, c, duenio):
+    return _apoyo_eval(tab, c, duenio)
 
 
 @njit

@@ -46,7 +46,7 @@ import math
 import numpy as np
 from numba import njit
 
-from motor_rapido import CASILLAS, LADO, PUNTOS_PARA_GANAR, VACIA, apoyo, njit_interna, prob_combate
+from motor_rapido import CASILLAS, LADO, PUNTOS_PARA_GANAR, VACIA, njit_interna, prob_combate
 
 I_MATERIAL = 0
 I_PUNTO_1 = 1
@@ -116,6 +116,38 @@ ESPEJO = _espejo_de_codigos()
 # Lo que vale cada pieza en el código, según el dueño del peón: vacía 0, propia 1, rival 2.
 VALOR_PIEZA = np.array([[0, 1, 2], [0, 2, 1]], np.int64)
 
+
+def _tablas_rapidas() -> tuple[np.ndarray, ...]:
+    """Tablas para que `evaluar` no repita cuentas en cada peón (mismos valores, menos trabajo;
+    medido: −25 % de tiempo por evaluación y +12.6 % de nodos/s en la búsqueda).
+
+    - contrib[dueño, casilla, k, pieza]: lo que suma la vecina k al código del vecindario
+      (VALOR_PIEZA · POTENCIAS); region[dueño, casilla]: dónde empieza su región en la tabla.
+    - atras / adelante[dueño, casilla, i]: las dos casillas diagonales de atrás (apoyo) y de
+      adelante (ataques), izquierda y derecha. Si caen fuera del tablero, *_ok vale 0 (la casilla
+      guardada es 0 y no cuenta): así no hay que preguntar por los bordes.
+    """
+    contrib = VALOR_PIEZA[:, None, None, :] * POTENCIAS[:, :, :, None]
+    region = np.zeros((2, CASILLAS), np.int64)
+    diagonales = np.zeros((2, 2, CASILLAS, 2), np.int64)  # [atrás/adelante, dueño, casilla, i]
+    ok = np.zeros((2, 2, CASILLAS, 2), np.int64)
+    for duenio in (0, 1):
+        paso = 1 if duenio == 0 else -1
+        for c in range(CASILLAS):
+            fila, col = divmod(c, LADO)
+            avance = fila if duenio == 0 else LADO - 1 - fila
+            columna = min(col, LADO - 1 - col)
+            region[duenio, c] = (avance * COLUMNAS_TABLA + columna) * PATRONES_POR_REGION
+            for sentido, f in enumerate((fila - paso, fila + paso)):
+                for i, cc in enumerate((col - 1, col + 1)):
+                    if 0 <= f < LADO and 0 <= cc < LADO:
+                        diagonales[sentido, duenio, c, i] = f * LADO + cc
+                        ok[sentido, duenio, c, i] = 1
+    return contrib, region, diagonales[0], ok[0], diagonales[1], ok[1]
+
+
+CONTRIB, REGION, ATRAS, ATRAS_OK, ADELANTE, ADELANTE_OK = _tablas_rapidas()
+
 TOPE = 0.95
 SIN_PEON = 20  # distancia de un peón que no existe: no alcanzan los peones para anotar
 TOPE_CARRERA = 12  # jugadas de ventaja en la carrera que todavía cuentan
@@ -162,14 +194,20 @@ def _patron(tab, c, duenio):
     """Lugar en la tabla de patrones del peón de `duenio` en la casilla `c`."""
     codigo = 0
     for k in range(8):  # número del vecindario 3×3 en base 3
-        codigo += VALOR_PIEZA[duenio, tab[VECINAS[duenio, c, k]]] * POTENCIAS[duenio, c, k]
-    col = c % LADO
-    if col == COLUMNAS_TABLA - 1:  # columna central: el menor de los dos reflejos
+        codigo += CONTRIB[duenio, c, k, tab[VECINAS[duenio, c, k]]]
+    if c % LADO == COLUMNAS_TABLA - 1:  # columna central: el menor de los dos reflejos
         codigo = min(codigo, ESPEJO[codigo])
-    fila = c // LADO
-    avance = fila if duenio == 0 else LADO - 1 - fila
-    columna = min(col, LADO - 1 - col)
-    return (avance * COLUMNAS_TABLA + columna) * PATRONES_POR_REGION + codigo
+    return REGION[duenio, c] + codigo
+
+
+@njit_interna
+def _apoyo(tab, c, duenio):
+    """Peones de `duenio` en las dos diagonales de atrás de `c` (como `motor_rapido.apoyo`)."""
+    pieza = duenio + 1
+    return (
+        np.int64(tab[ATRAS[duenio, c, 0]] == pieza) * ATRAS_OK[duenio, c, 0]
+        + np.int64(tab[ATRAS[duenio, c, 1]] == pieza) * ATRAS_OK[duenio, c, 1]
+    )
 
 
 @njit_interna
@@ -206,20 +244,17 @@ def _cono(tab, c, duenio, avance):
 def _ataques(tab, c, duenio, apoyo_propio):
     """(mejor, suma) de los ataques que tiene el peón en `c`: el mayor 2p − 1 (−1 si no puede
     atacar) y la suma de los 2p − 1 positivos."""
-    f = c // LADO + (1 if duenio == 0 else -1)
     mejor = -1.0
     suma = 0.0
-    if f < 0 or f >= LADO:
-        return mejor, suma
-    col = c % LADO
     rival = 2 - duenio
-    for dc in (-1, 1):
-        cc = col + dc
-        if 0 <= cc < LADO and tab[f * LADO + cc] == rival:
-            q = 2.0 * prob_combate(apoyo_propio, apoyo(tab, f * LADO + cc, 1 - duenio)) - 1.0
-            mejor = max(mejor, q)
-            if q > 0.0:
-                suma += q
+    for i in range(2):  # diagonal izquierda y luego derecha
+        if ADELANTE_OK[duenio, c, i] == 1:
+            t = ADELANTE[duenio, c, i]
+            if tab[t] == rival:
+                q = 2.0 * prob_combate(apoyo_propio, _apoyo(tab, t, 1 - duenio)) - 1.0
+                mejor = max(mejor, q)
+                if q > 0.0:
+                    suma += q
     return mejor, suma
 
 
@@ -274,7 +309,7 @@ def evaluar(tab, pts, color, pesos):
         duenio = pieza - 1
         fila = c // LADO
         avance = fila if duenio == 0 else LADO - 1 - fila
-        apoyo_peon = apoyo(tab, c, duenio)
+        apoyo_peon = _apoyo(tab, c, duenio)
         valor = pesos[I_MATERIAL] + pesos[I_AVANCE + avance] + pesos[I_APOYO] * apoyo_peon
         if con_tabla:
             valor += pesos[I_PATRONES + _patron(tab, c, duenio)]
@@ -346,7 +381,7 @@ def rasgos(tab, pts, color, salida):
         fila = c // LADO
         avance = fila if duenio == 0 else LADO - 1 - fila
         signo = 1.0 if duenio == color else -1.0
-        apoyo_peon = apoyo(tab, c, duenio)
+        apoyo_peon = _apoyo(tab, c, duenio)
         salida[I_MATERIAL] += signo
         salida[I_AVANCE + avance] += signo
         salida[I_APOYO] += signo * apoyo_peon
