@@ -5,7 +5,8 @@ Uso (desde estudiantes/maquinas_del_trabajo/):
     NUMBA_BOUNDSCHECK=1 ../../.venv/bin/python -m herramientas.medir --fuzz 100000
 
 - Compilación: en un proceso nuevo, calienta el motor oficial como lo hace el runner y mide
-  `import strategy` + `strategy.preparar(config)`, que es lo que cuenta contra los 10 s.
+  `import strategy` + `strategy.preparar(config)`, que es lo que cuenta contra los 20 s
+  (el validador avisa arriba de 10 s).
 - Velocidad: nodos por segundo y profundidad alcanzada pensando 0.7 s (corte duro 2.1 s) en
   posiciones de medio juego, cada una con memoria nueva (como la primera jugada de una partida).
 - `--fuzz N`: búsqueda a profundidad 2 en N posiciones (misma memoria para todas) y `jugar` con

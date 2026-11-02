@@ -1,8 +1,12 @@
 """Ajusta los pesos de la evaluación con regresión logística (modelo lineal, nada de redes).
 
-Uso (desde estudiantes/maquinas_del_trabajo/):
-    ../../.venv/bin/python -m herramientas.entrenar ../../diseno/datos/*.npz \
-        --salida ../../diseno/datos/pesos.npz
+Uso (desde estudiantes/maquinas_del_trabajo/). Así salieron los pesos actuales, `data/pesos.npz`
+(con los datos de herramientas/datos.py; ojo: `--l2-patrones 1e-3` y `--lambda 0.5` no son los
+valores por defecto, y sin ellos no se reproducen):
+    ../../.venv/bin/python -m herramientas.entrenar ../../diseno/datos/r2_autojuego.npz \
+        ../../diseno/datos/r2_montecarlo.npz --lambda 0.5 --l2-patrones 1e-3 \
+        --salida ../../diseno/datos/r2_pesos_l0.5.npz
+    cp ../../diseno/datos/r2_pesos_l0.5.npz data/pesos.npz
 
 El modelo es el mismo que usa `evaluacion.evaluar`: P(gana el bando que mueve) = σ(pesos ·
 rasgos). Se minimiza la entropía cruzada (con una L2 pequeña, L-BFGS de scipy) contra una

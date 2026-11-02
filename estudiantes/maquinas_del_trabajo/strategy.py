@@ -13,7 +13,7 @@ falla, se usa una jugada de respaldo. Nunca se lanza una excepción hacia el ár
 
 import time
 
-# El árbitro cuenta en los 10 s de `preparar` también la importación de este archivo: medimos
+# El árbitro cuenta en los 20 s de `preparar` también la importación de este archivo: medimos
 # desde aquí para reportar el tiempo completo (`prep_total`) en la primera jugada.
 INICIO_IMPORTACION = time.perf_counter()
 
