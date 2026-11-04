@@ -8,7 +8,7 @@ import unittest
 
 import numpy as np
 
-from evaluacion import I_PATRONES, MAX_PEONES, N_BASE, N_PESOS
+from evaluacion import I_PATRONES, MAX_PEONES, N_BASE, N_PESOS, rasgos
 from herramientas.datos import partida_para_datos
 from herramientas.entrenar import INICIALES, ajustar, matriz, perdida
 
@@ -31,6 +31,12 @@ class PruebasDatos(unittest.TestCase):
         self.assertTrue(np.all(X[:, 4] == 1.0))  # el rasgo de turno siempre vale 1
         # Las posiciones alternan de turno: si una es del ganador, la siguiente no.
         self.assertTrue(np.all(y[1:] != y[:-1]))
+        # La posición guardada reproduce sus rasgos (así se pueden recalcular si cambian).
+        self.assertEqual((d.tabs.shape, d.ptss.shape, d.colores.shape), ((len(y), 81), (len(y), 2), (len(y),)))
+        salida = np.empty(N_BASE)
+        for k in range(0, len(y), 7):
+            rasgos(d.tabs[k], d.ptss[k].astype(np.int64), int(d.colores[k]), salida)
+            self.assertTrue(np.allclose(salida, X[k]), k)
 
     def test_autojuego_es_determinista(self):
         a = partida_para_datos(semilla=2, rival="nuestro", nodos=2000)

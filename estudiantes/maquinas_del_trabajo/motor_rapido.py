@@ -22,6 +22,11 @@ partida es un proceso nuevo, así que se compilan en `preparar`.
 import numpy as np
 from numba import njit
 
+# Para las funciones que en la liga solo se llaman desde otras funciones numba: sin la envoltura
+# que permite llamarlas desde Python, `preparar` compila menos (~14 % menos tiempo, medido). Las
+# pruebas y herramientas que las necesitan desde Python usan `herramientas/desde_python.py`.
+njit_interna = njit(no_cpython_wrapper=True)
+
 VACIA = 0
 LADO = 9
 CASILLAS = LADO * LADO
@@ -52,7 +57,7 @@ Z_TURNO = _Z[2 * CASILLAS]
 Z_PUNTOS = _Z[2 * CASILLAS + 1 :].reshape(2, PUNTOS_PARA_GANAR + 1)
 
 
-@njit
+@njit_interna
 def paso(color):
     """Dirección «adelante»: +1 fila para Blancas, −1 para Negras."""
     return 1 if color == 0 else -1
@@ -88,7 +93,7 @@ def generar(tab, color, origenes, destinos):
     return n
 
 
-@njit
+@njit_interna
 def tiene_jugada(tab, color):
     """True si `color` tiene al menos una jugada legal (para en la primera que encuentra)."""
     pieza = color + 1
@@ -107,7 +112,7 @@ def tiene_jugada(tab, color):
     return False
 
 
-@njit
+@njit_interna
 def apoyo(tab, casilla, color):
     """Peones propios en las dos casillas diagonales de atrás de `casilla` (0, 1 o 2)."""
     fila = casilla // LADO - paso(color)
@@ -123,14 +128,14 @@ def apoyo(tab, casilla, color):
     return total
 
 
-@njit
+@njit_interna
 def prob_combate(apoyo_atacante, apoyo_defensor):
     """p = clip(0.5 + 0.15·(apoyo_atacante − apoyo_defensor), 0.2, 0.9)."""
     p = 0.5 + 0.15 * (apoyo_atacante - apoyo_defensor)
     return min(max(p, 0.2), 0.9)
 
 
-@njit
+@njit_interna
 def prob_jugada(tab, color, origen, destino):
     """Probabilidad de que la jugada salga bien: p si es ataque, 1.0 si no."""
     if tab[destino] == VACIA:
@@ -138,29 +143,34 @@ def prob_jugada(tab, color, origen, destino):
     return prob_combate(apoyo(tab, origen, color), apoyo(tab, destino, 1 - color))
 
 
-@njit
-def clave(tab, color, pts):
-    """Hash Zobrist de 64 bits (piezas, turno y puntos), igual al oficial."""
-    h = np.uint64(0)
-    for c in range(CASILLAS):
-        if tab[c] != VACIA:
-            h ^= Z_PIEZAS[tab[c] - 1, c]
+def clave(tab, color, pts) -> np.uint64:
+    """Hash Zobrist de 64 bits (piezas, turno y puntos), igual al oficial.
+
+    Es Python con numpy y no numba: solo se calcula una vez por jugada (en la raíz; adentro de la
+    búsqueda la actualiza `hacer`), así que compilarla solo alargaría `preparar`.
+    """
+    ocupadas = np.flatnonzero(tab != VACIA)
+    h = np.bitwise_xor.reduce(Z_PIEZAS[tab[ocupadas] - 1, ocupadas], initial=np.uint64(0))
     if color == 1:
         h ^= Z_TURNO
     h ^= Z_PUNTOS[0, pts[0]]
     h ^= Z_PUNTOS[1, pts[1]]
-    return h
+    return np.uint64(h)
 
 
-@njit
+@njit_interna
 def hacer(tab, pts, color, origen, destino, gana, h, tab_hijo, pts_hijo):
     """Escribe en `tab_hijo`/`pts_hijo` la posición después de la jugada y regresa su clave.
 
     `h` es la clave de la posición actual; `tab` y `pts` no cambian. `gana` solo importa si la
     jugada es un ataque. La clave regresada ya tiene el turno del otro bando.
     """
-    tab_hijo[:] = tab
-    pts_hijo[:] = pts
+    # Copia con bucles y no con `tab_hijo[:] = tab`: la asignación por rebanada obliga a numba a
+    # compilar la revisión de formas con su mensaje de error, y eso alarga `preparar` ~0.8 s.
+    for c in range(CASILLAS):
+        tab_hijo[c] = tab[c]
+    pts_hijo[0] = pts[0]
+    pts_hijo[1] = pts[1]
     h ^= Z_TURNO
     h ^= Z_PIEZAS[color, origen]
     tab_hijo[origen] = VACIA

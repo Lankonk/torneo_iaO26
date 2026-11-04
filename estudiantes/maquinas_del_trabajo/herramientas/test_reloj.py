@@ -53,6 +53,15 @@ class PruebasReloj(unittest.TestCase):
                 restante -= min(1.3 * blando, duro) + 0.015
             self.assertLessEqual(30.0 - restante, 27.0, f"{jugadas} jugadas")
 
+    def test_escala_multiplica_blando_sin_pasar_del_reloj(self):
+        base, _ = presupuesto(30.0, 18, 0, escala=1.0)
+        self.assertAlmostEqual(presupuesto(30.0, 18, 0, escala=1.25)[0], 1.25 * base, delta=1e-12)
+        for decimas in range(0, 301):
+            tiempo = decimas / 10
+            for escala in (1.25, 1.5, 3.0):
+                blando, duro = presupuesto(tiempo, 0, 4, escala)  # n = 8: la escala más agresiva
+                self.assertTrue(0 <= blando <= duro <= max(0.0, tiempo - RESERVA_S), (tiempo, escala))
+
     def test_restantes_acotadas(self):
         for peones in range(0, 19):
             for puntos in range(0, 5):

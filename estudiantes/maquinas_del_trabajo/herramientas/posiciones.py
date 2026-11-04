@@ -13,7 +13,8 @@ import random
 from motor import Estado
 from motor.jugada import nombre_casilla
 
-from evaluacion import PESOS_F2, evaluar
+from evaluacion import PESOS_F2
+from herramientas.desde_python import evaluar
 from motor_rapido import desde_estado
 
 LADO = 9

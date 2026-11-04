@@ -7,6 +7,10 @@
   solo si todavía puede cambiar la decisión. Así se poda también bajo azar.
 - Victoria o derrota segura: ±(1 − 0.0005·ply), por encima de cualquier evaluación (tope 0.95);
   entre dos victorias se prefiere la más corta y entre dos derrotas la más larga.
+- Último punto en las hojas: si el siguiente punto decide la partida y un peón lo anota sin
+  combate en la jugada que sigue, la hoja ya sabe quién gana (`_ultimo_punto`).
+- Caché de evaluaciones: a una hoja se llega muchas veces por otro orden de jugadas (~1 de cada
+  3). Su evaluación se guarda por clave Zobrist y se reusa: el valor es el mismo, solo más rápido.
 
 Todo el estado de la búsqueda vive en una `Memoria` de arreglos preasignados (nada se crea
 por nodo): el tablero de cada ply, las jugadas generadas, la tabla de transposición, etc.
@@ -26,9 +30,12 @@ from motor_rapido import (
     MAX_JUGADAS,
     PUNTOS_PARA_GANAR,
     VACIA,
+    apoyo,
     clave,
     generar,
     hacer,
+    njit_interna,
+    paso,
     prob_jugada,
     tiene_jugada,
 )
@@ -36,6 +43,10 @@ from motor_rapido import (
 MAX_PLY = 64  # ningún camino de la búsqueda pasa de aquí (protege los arreglos por ply)
 PROF_MAX = 60
 BITS_TT = 22  # 4 M lugares en la tabla de transposición (≈ 88 MB)
+# 256 K lugares en la caché de evaluaciones (4 MB). Medido en la Mac: 2^18 reusa el 33 % de las
+# hojas y da +23 % de nodos/s; 2^16 +19 %, 2^20 +14 % (una tabla más grande ya no cabe en la
+# caché del procesador).
+BITS_EV = 18
 PERDIDA_POR_PLY = 0.0005
 EXACTO, INFERIOR, SUPERIOR = 1, 2, 3  # tipos de valor guardado en la TT
 MAX_NODOS = 2**62
@@ -67,8 +78,11 @@ Memoria = namedtuple(
         "pesos",  # float64: pesos de la evaluación (N_BASE, o N_PESOS con tabla de patrones)
         "contadores",  # int64[3]: nodos, abortado, generación
         "limites",  # float64[2]: hora límite (perf_counter) y máximo de nodos
-        "opciones",  # int64[2]: usar TT, ordenar
+        "opciones",  # int64[5]: usar TT, ordenar, ataques que se espera perder al final,
+        # último punto en las hojas, caché de evaluaciones
         "raiz",  # int64[2]: mejor jugada de la raíz que subió α (−1 si ninguna), jugadas terminadas
+        "ev_clave",  # uint64[2^BITS_EV]: caché de evaluaciones, clave de la hoja en cada lugar
+        "ev_valor",  # float64[2^BITS_EV]: y su evaluación
     ],
 )
 
@@ -95,12 +109,17 @@ def crear_memoria(bits_tt: int = BITS_TT, pesos=None) -> Memoria:
         pesos=np.array(PESOS_F2 if pesos is None else pesos, dtype=np.float64),
         contadores=np.zeros(3, np.int64),
         limites=np.array([np.inf, float(MAX_NODOS)]),
-        opciones=np.array([1, 1], np.int64),
+        # PVS y LMR se probaron y se quitaron: PVS subía los nodos y LMR no ganó en la arena
+        # (ver INFORME); su código, además, alargaba `preparar`.
+        opciones=np.array([1, 1, 1, 1, 1], np.int64),
         raiz=np.array([-1, 0], np.int64),
+        # Clave 0 en los lugares vacíos: ninguna posición real tiene esa clave (1 en 2^64).
+        ev_clave=np.zeros(2**BITS_EV, np.uint64),
+        ev_valor=np.zeros(2**BITS_EV, np.float64),
     )
 
 
-@njit
+@njit_interna
 def ahora():
     """Reloj de pared dentro de numba (para cortar la búsqueda a tiempo)."""
     with numba.objmode(t="float64"):
@@ -114,12 +133,12 @@ def ahora():
 # confunde con la misma posición.
 
 
-@njit
+@njit_interna
 def _cubeta(m, h):
     return np.int64(h & np.uint64(m.tt_clave.shape[0] - 2))
 
 
-@njit
+@njit_interna
 def tt_buscar(m, h):
     """Índice del lugar de la TT que tiene la posición `h`, o −1 si no está."""
     i = _cubeta(m, h)
@@ -130,7 +149,7 @@ def tt_buscar(m, h):
     return -1
 
 
-@njit
+@njit_interna
 def tt_guardar(m, h, prof, valor, tipo, jugada):
     """Guarda un resultado en la TT (en el lugar 0 si lo merece; si no, en el lugar 1)."""
     i = _cubeta(m, h)
@@ -156,7 +175,7 @@ ATAQUE = 10_000_000
 KILLER = 1_000_000
 
 
-@njit
+@njit_interna
 def _valor_peon(m, casilla, duenio):
     """Valor aproximado de un peón para ordenar ataques: material + avance."""
     fila = casilla // LADO
@@ -164,7 +183,7 @@ def _valor_peon(m, casilla, duenio):
     return m.pesos[I_MATERIAL] + m.pesos[I_AVANCE + avance]
 
 
-@njit
+@njit_interna
 def ordenar(m, ply, n, color, jugada_tt):
     """Llena `m.puntajes[ply, :n]` (más alto = se busca antes)."""
     tab = m.tabs[ply]
@@ -180,7 +199,10 @@ def ordenar(m, ply, n, color, jugada_tt):
         elif tab[d] != VACIA:
             p = prob_jugada(tab, color, o, d)
             ganancia = p * _valor_peon(m, d, 1 - color) - (1.0 - p) * _valor_peon(m, o, color)
-            puntaje = ATAQUE + int(1000.0 * ganancia)
+            if ganancia < 0.0 and m.opciones[2] != 0:
+                puntaje = int(1000.0 * ganancia)  # ataque que se espera perder: al final
+            else:
+                puntaje = ATAQUE + int(1000.0 * ganancia)
         elif cod == m.killers[ply, 0]:
             puntaje = KILLER
         elif cod == m.killers[ply, 1]:
@@ -188,6 +210,55 @@ def ordenar(m, ply, n, color, jugada_tt):
         else:
             puntaje = min(m.historia[cod], KILLER - 1)
         m.puntajes[ply, i] = puntaje
+
+
+# --- El último punto en las hojas ------------------------------------------------------------
+# Con 2 puntos, el que anote el siguiente gana. En una hoja eso se sabe sin buscar más cuando un
+# peón está a una jugada de la meta y puede anotar sin combate (recto o en diagonal a una casilla
+# vacía). La evaluación no lo ve si la meta tiene peones cerca: su carrera decidida pide
+# corredores sin nadie alrededor. Nadie puede tapar las casillas de la meta del rival (los peones
+# no retroceden), así que la única defensa es capturar al peón.
+
+
+@njit_interna
+def _anota_sin_combate(tab, c, duenio):
+    """True si el peón de `duenio` en `c`, a una jugada de su meta, puede anotar sin atacar."""
+    frente = c + paso(duenio) * LADO
+    col = c % LADO
+    if tab[frente] == VACIA:
+        return True
+    if col > 0 and tab[frente - 1] == VACIA:
+        return True
+    return col < LADO - 1 and tab[frente + 1] == VACIA
+
+
+@njit_interna
+def _ultimo_punto(tab, pts, color):
+    """1 si `color` (el que mueve) anota el último punto en su jugada; −1 si el rival lo anota
+    en la suya haga lo que haga `color`; 0 si no se sabe sin buscar."""
+    rival = 1 - color
+    if pts[color] == PUNTOS_PARA_GANAR - 1:
+        fila = LADO - 2 if color == 0 else 1  # a una jugada de la meta
+        cerca = False
+        for c in range(fila * LADO, (fila + 1) * LADO):
+            if tab[c] == color + 1:
+                if _anota_sin_combate(tab, c, color):
+                    return 1
+                cerca = True
+        if cerca:  # quizá anote atacando antes que el rival: no se sabe
+            return 0
+    if pts[rival] == PUNTOS_PARA_GANAR - 1:
+        fila = LADO - 2 if rival == 0 else 1
+        amenazas = 0
+        for c in range(fila * LADO, (fila + 1) * LADO):
+            if tab[c] == rival + 1 and _anota_sin_combate(tab, c, rival):
+                # `apoyo` desde el que mueve cuenta sus peones que pueden atacar la casilla `c`.
+                if apoyo(tab, c, color) == 0:
+                    return -1
+                amenazas += 1
+        if amenazas >= 2:  # solo puede capturar a uno
+            return -1
+    return 0
 
 
 @njit
@@ -211,7 +282,22 @@ def negamax(m, ply, prof, alfa, beta, color):
     if prof <= 0 or ply >= MAX_PLY:
         if not tiene_jugada(tab, color):
             return -(1.0 - PERDIDA_POR_PLY * ply)
-        return evaluar(tab, pts, color, m.pesos)
+        if m.opciones[3] != 0:
+            ultimo = _ultimo_punto(tab, pts, color)
+            if ultimo > 0:  # anota en el ply siguiente
+                return 1.0 - PERDIDA_POR_PLY * (ply + 1)
+            if ultimo < 0:  # el rival anota dos plies después
+                return -(1.0 - PERDIDA_POR_PLY * (ply + 2))
+        if m.opciones[4] == 0:
+            return evaluar(tab, pts, color, m.pesos)
+        h = m.claves[ply]  # incluye tablero, puntos y quién mueve: todo lo que lee evaluar
+        lugar = np.int64(h & np.uint64(m.ev_clave.shape[0] - 1))
+        if m.ev_clave[lugar] == h:
+            return m.ev_valor[lugar]
+        valor = evaluar(tab, pts, color, m.pesos)
+        m.ev_clave[lugar] = h
+        m.ev_valor[lugar] = valor
+        return valor
 
     h = m.claves[ply]
     usar_tt = m.opciones[0] != 0

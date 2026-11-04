@@ -12,16 +12,31 @@ falla, se usa una jugada de respaldo. Nunca se lanza una excepción hacia el ár
 """
 
 import time
+
+# El árbitro cuenta en los 20 s de `preparar` también la importación de este archivo: medimos
+# desde aquí para reportar el tiempo completo (`prep_total`) en la primera jugada.
+INICIO_IMPORTACION = time.perf_counter()
+
+import os
 import traceback
 from pathlib import Path
 
+import numba.core.config
 import numpy as np
 from motor import Estado, reportar
 
-from busqueda import crear_memoria, profundizar
-from evaluacion import N_BASE, N_PESOS
-from motor_rapido import desde_estado, texto_jugada
-from reloj import presupuesto
+# Menos optimización de LLVM al compilar nuestras funciones numba (antes de importarlas): baja el
+# tiempo de `preparar` ~5–10 % sin bajar los nodos/s (medido con herramientas/medir.py). Solo
+# cambia la configuración de numba de este proceso; el motor oficial ya está compilado.
+os.environ["NUMBA_OPT"] = "1"
+os.environ["NUMBA_LOOP_VECTORIZE"] = "0"
+os.environ["NUMBA_SLP_VECTORIZE"] = "0"
+numba.core.config.reload_config()
+
+from busqueda import crear_memoria, profundizar  # noqa: E402 (después de configurar numba)
+from evaluacion import N_BASE, N_PESOS  # noqa: E402
+from motor_rapido import desde_estado, texto_jugada  # noqa: E402
+from reloj import ESCALA_TIEMPO, presupuesto  # noqa: E402
 
 
 class Bot:
@@ -34,6 +49,8 @@ class Bot:
         tab, pts, color = desde_estado(Estado.inicial())
         profundizar(self.memoria, tab, pts, color, blando=10.0, duro=10.0, prof_max=3)
         self.segundos_preparar = time.perf_counter() - inicio
+        self.segundos_preparar_total = None  # con la importación; lo pone `preparar`
+        self.escala_tiempo = ESCALA_TIEMPO  # la arena la cambia para comparar repartos
         self.primera_jugada = True
         self.ya_avisamos = False
 
@@ -44,7 +61,9 @@ class Bot:
         try:
             tab, pts, color = desde_estado(estado)
             peones_propios = int(np.count_nonzero(tab == color + 1))
-            blando, duro = presupuesto(tiempo_restante, peones_propios, int(pts.sum()))
+            blando, duro = presupuesto(
+                tiempo_restante, peones_propios, int(pts.sum()), self.escala_tiempo
+            )
             r = profundizar(self.memoria, tab, pts, color, blando, duro)
             jugada = texto_jugada(r.jugada)
             if jugada not in legales:
@@ -53,6 +72,8 @@ class Bot:
             datos = {"prof": r.prof, "nodos": r.nodos, "eval": round((r.valor + 1) / 2, 3)}
             if self.primera_jugada:
                 datos["prep"] = round(self.segundos_preparar, 2)
+                if self.segundos_preparar_total is not None:
+                    datos["prep_total"] = round(self.segundos_preparar_total, 2)
                 self.primera_jugada = False
             reportar(**datos)
             return jugada
@@ -87,6 +108,7 @@ def preparar(config):
         traceback.print_exc()
         pesos = None
     bot = Bot(pesos)
+    bot.segundos_preparar_total = time.perf_counter() - INICIO_IMPORTACION
 
 
 def jugar(estado, tiempo_restante):

@@ -1,10 +1,18 @@
 """Datos para entrenar la evaluación: posiciones de partidas, sus rasgos y quién ganó.
 
-Uso (desde estudiantes/maquinas_del_trabajo/; los datos van fuera de la carpeta del equipo):
-    ../../.venv/bin/python -m herramientas.datos --rival nuestro --partidas 4000 \
-        --salida ../../diseno/datos/autojuego.npz
-    ../../.venv/bin/python -m herramientas.datos --rival montecarlo --partidas 1500 \
-        --reloj-rival 4 --salida ../../diseno/datos/montecarlo.npz
+Uso (desde estudiantes/maquinas_del_trabajo/; los datos van fuera de la carpeta del equipo).
+Así se generaron los datos de los pesos actuales (`data/pesos.npz`, ver herramientas/entrenar.py):
+jugando con los pesos que había antes, los del commit 354df4b (la primera tabla de patrones).
+    git show 354df4b:estudiantes/maquinas_del_trabajo/data/pesos.npz \
+        > ../../diseno/datos/pesos_354df4b.npz
+    ../../.venv/bin/python -m herramientas.datos --rival nuestro --partidas 12000 --nodos 20000 \
+        --semilla 2001 --pesos ../../diseno/datos/pesos_354df4b.npz \
+        --salida ../../diseno/datos/r2_autojuego.npz
+    ../../.venv/bin/python -m herramientas.datos --rival montecarlo --partidas 1500 --nodos 20000 \
+        --reloj-rival 4 --semilla 2002 --pesos ../../diseno/datos/pesos_354df4b.npz \
+        --salida ../../diseno/datos/r2_montecarlo.npz
+Las partidas de autojuego se repiten igual con la misma semilla (nuestro bot juega por nodos);
+las de montecarlo no del todo, porque montecarlo piensa por reloj.
 
 Cada partida empieza con unas jugadas al azar (para que no todas sean iguales) y luego juega
 nuestro bot con un límite de nodos (rápido y repetible) contra sí mismo o contra la copia de
@@ -34,9 +42,10 @@ from herramientas.rival_montecarlo import Montecarlo
 from motor_rapido import desde_estado, texto_jugada
 
 CARPETA = Path(__file__).resolve().parent.parent
-# Por posición: rasgos (N_BASE), quién ganó, valor de la búsqueda, y por peón el lugar de su
-# patrón y su signo (+1 del bando que mueve, −1 del rival; relleno −1 y 0).
-Datos = namedtuple("Datos", ["X", "y", "v", "indices", "signos"])
+# Por posición: rasgos (N_BASE), quién ganó, valor de la búsqueda, por peón el lugar de su
+# patrón y su signo (+1 del bando que mueve, −1 del rival; relleno −1 y 0), y la posición misma
+# (tablero, puntos y bando que mueve): con ella `entrenar` recalcula los rasgos si cambian.
+Datos = namedtuple("Datos", ["X", "y", "v", "indices", "signos", "tabs", "ptss", "colores"])
 
 
 def partida_para_datos(
@@ -59,7 +68,7 @@ def partida_para_datos(
         )
     memorias = {color: crear_memoria(bits_tt=18, pesos=pesos) for color in nuestros}
     usado_rival = 0.0
-    filas, turnos, valores, indices, signos = [], [], [], [], []
+    filas, turnos, valores, indices, signos, posiciones = [], [], [], [], [], []
     salida = np.empty(N_BASE)
     indices_peon = np.empty(MAX_PEONES, np.int64)
     signos_peon = np.empty(MAX_PEONES, np.int64)
@@ -76,6 +85,7 @@ def partida_para_datos(
             indices.append(np.concatenate([indices_peon[:n], np.full(MAX_PEONES - n, -1)]))
             signos.append(np.concatenate([signos_peon[:n], np.zeros(MAX_PEONES - n, np.int64)]))
             turnos.append(estado.turno)
+            posiciones.append((tab, pts, color))
             if estado.turno in nuestros:
                 r = profundizar(memorias[estado.turno], tab, pts, color, 100.0, 100.0, max_nodos=nodos)
                 texto = texto_jugada(r.jugada)
@@ -96,6 +106,9 @@ def partida_para_datos(
         v=np.array(valores, dtype=np.float32),
         indices=np.array(indices, dtype=np.int32).reshape(-1, MAX_PEONES),
         signos=np.array(signos, dtype=np.int8).reshape(-1, MAX_PEONES),
+        tabs=np.array([t for t, _, _ in posiciones], dtype=np.int8).reshape(-1, 81),
+        ptss=np.array([p for _, p, _ in posiciones], dtype=np.int8).reshape(-1, 2),
+        colores=np.array([c for _, _, c in posiciones], dtype=np.int8),
     )
 
 

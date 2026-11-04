@@ -21,9 +21,8 @@ from busqueda import (
     crear_memoria,
     negamax,
     profundizar,
-    tt_buscar,
-    tt_guardar,
 )
+from herramientas.desde_python import tt_buscar, tt_guardar, ultimo_punto
 from herramientas.posiciones import expectimax, muestrear, posicion
 from motor_rapido import clave, codigo, desde_estado, texto_jugada
 
@@ -35,9 +34,11 @@ def memoria_simple():
     return m
 
 
-def memoria_con(usar_tt, ordenar):
+def memoria_con(usar_tt, ordenar, *otras):
+    """Memoria con las opciones dadas (las que no se dan, apagadas)."""
     m = crear_memoria(bits_tt=16)
-    m.opciones[:] = (usar_tt, ordenar)
+    m.opciones[:] = 0
+    m.opciones[: 2 + len(otras)] = (usar_tt, ordenar, *otras)
     return m
 
 
@@ -144,6 +145,66 @@ class PruebasTablaYOrden(unittest.TestCase):
             tt_guardar(m, h, 1, 0.123, EXACTO, -1)
             self.assertAlmostEqual(negamax_en_ply_1(m, tab, pts, color, 2, -1.0, 1.0), v, delta=1e-9)
         self.assertGreater(probadas, 5)
+
+    def test_ataques_malos_al_final_dan_el_mismo_valor(self):
+        # Mandar al final los ataques que se espera perder solo cambia el orden: el valor es el mismo.
+        for e in muestrear(20, 11, sinteticas=0, ply_min=20, ply_max=60):
+            tab, pts, color = desde_estado(e)
+            for prof in (3, 4):
+                v_simple, _ = buscar(memoria_simple(), tab, pts, color, prof)
+                v, _ = buscar(memoria_con(1, 1, 1), tab, pts, color, prof)
+                self.assertAlmostEqual(v, v_simple, delta=1e-9, msg=(prof, e.a_dict()))
+
+    def test_ultimo_punto_a_mano(self):
+        casos = [
+            # Blancas con 2 puntos: e8 anota recto.
+            (posicion(["e8", "a2"], ["b9", "h9"], "blancas", (2, 0)), 1),
+            # Negras con 2 puntos: e2 anota y Blancas no tienen con qué atacarlo.
+            (posicion(["b4", "h4"], ["e2", "a8"], "blancas", (0, 2)), -1),
+            # d1 puede capturar a e2: no se sabe sin buscar.
+            (posicion(["d1", "b4", "h4"], ["e2", "a8", "i8"], "blancas", (0, 2)), 0),
+            # Dos amenazas (e2 y h2): d1 solo captura una.
+            (posicion(["d1", "b4"], ["e2", "h2", "a8"], "blancas", (0, 2)), -1),
+            # e2 solo anotaría atacando (e1, d1 y f1 son blancas): no es amenaza segura.
+            (posicion(["d1", "e1", "f1", "a4"], ["e2", "a8"], "blancas", (0, 2)), 0),
+            # Blancas pueden anotar el último punto atacando antes que Negras: no se sabe.
+            (posicion(["e8", "a4"], ["d9", "e9", "f9", "h2"], "blancas", (2, 2)), 0),
+            # Blancas sin peón cerca de su meta; h2 anota sin defensa.
+            (posicion(["a4"], ["h2"], "blancas", (2, 2)), -1),
+            # Nadie tiene 2 puntos.
+            (posicion(["e8"], ["e2"], "blancas", (1, 1)), 0),
+        ]
+        for estado, esperado in casos:
+            tab, pts, color = desde_estado(estado)
+            self.assertEqual(ultimo_punto(tab, pts, color), esperado, estado.a_dict())
+
+    def test_ultimo_punto_es_exacto(self):
+        # Lo que dice la regla en una hoja es lo que encuentra la búsqueda sin la regla 1 o 2
+        # plies más abajo, con el mismo valor (misma pérdida por ply).
+        probadas = {1: 0, -1: 0}
+        for e in muestrear(3000, 21, sinteticas=1.0):
+            tab, pts, color = desde_estado(e)
+            veredicto = ultimo_punto(tab, pts, color)
+            if veredicto == 0:
+                continue
+            probadas[veredicto] += 1
+            v_regla, _ = buscar(memoria_con(0, 0, 0, 1), tab, pts, color, 0)
+            v_busqueda, _ = buscar(memoria_simple(), tab, pts, color, 1 if veredicto > 0 else 2)
+            self.assertAlmostEqual(v_regla, v_busqueda, delta=1e-12, msg=e.a_dict())
+        self.assertGreater(min(probadas.values()), 30, probadas)
+
+    def test_cache_de_evaluaciones_no_cambia_la_busqueda(self):
+        # La misma memoria toda la serie, como en una partida: la caché guarda de una búsqueda
+        # a la siguiente. Con y sin caché: misma jugada, mismo valor, mismos nodos.
+        con, sin = crear_memoria(bits_tt=16), crear_memoria(bits_tt=16)
+        sin.opciones[4] = 0
+        for e in muestrear(40, 23, sinteticas=0.25, ply_min=10):
+            tab, pts, color = desde_estado(e)
+            a = profundizar(con, tab, pts, color, 1e6, 1e6, max_nodos=20_000)
+            b = profundizar(sin, tab, pts, color, 1e6, 1e6, max_nodos=20_000)
+            self.assertEqual((a.jugada, a.valor, a.prof, a.nodos), (b.jugada, b.valor, b.prof, b.nodos))
+        self.assertGreater(np.count_nonzero(con.ev_clave), 1000)
+        self.assertEqual(np.count_nonzero(sin.ev_clave), 0)
 
     def test_menos_nodos(self):
         nodos_simple = nodos_completa = 0

@@ -16,6 +16,7 @@ import sys
 import numpy as np
 
 import motor_rapido as mr
+from herramientas import desde_python
 from herramientas.posiciones import muestrear
 
 LOTE = 5000  # posiciones por tarea de cada proceso
@@ -39,13 +40,13 @@ def discrepancias(estado) -> list[str]:
     tab_hijo = np.empty(mr.CASILLAS, np.int8)
     pts_hijo = np.empty(2, np.int64)
     for j in estado.jugadas():
-        p = mr.prob_jugada(tab, color, j.origen, j.destino)
+        p = desde_python.prob_jugada(tab, color, j.origen, j.destino)
         if p != estado.prob_ataque(j):
             fallas.append(f"{j}: p {p} != {estado.prob_ataque(j)}")
         resultados = (True, False) if estado.es_ataque(j) else (None,)
         for gana in resultados:
             hijo = estado.aplicar(j, gana)
-            h_hijo = mr.hacer(
+            h_hijo = desde_python.hacer(
                 tab, pts, color, j.origen, j.destino, gana is not False, h, tab_hijo, pts_hijo
             )
             if not np.array_equal(tab_hijo, hijo._tablero):
