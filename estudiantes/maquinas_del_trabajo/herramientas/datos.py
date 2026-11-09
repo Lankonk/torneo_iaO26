@@ -1,16 +1,18 @@
 """Datos para entrenar la evaluación: posiciones de partidas, sus rasgos y quién ganó.
 
-Uso (desde estudiantes/maquinas_del_trabajo/; los datos van fuera de la carpeta del equipo).
-Así se generaron los datos de los pesos actuales (`data/pesos.npz`, ver herramientas/entrenar.py):
-jugando con los pesos que había antes, los del commit 354df4b (la primera tabla de patrones).
+Uso (desde estudiantes/maquinas_del_trabajo/; los datos van a `datos_entrenamiento/`, que el
+`.gitignore` de la carpeta deja fuera de git: no se suben). Así se generaron los datos de los
+pesos actuales (`data/pesos.npz`, ver herramientas/entrenar.py): jugando con los pesos que había
+antes, los del commit 354df4b (la primera tabla de patrones).
+    mkdir -p datos_entrenamiento
     git show 354df4b:estudiantes/maquinas_del_trabajo/data/pesos.npz \
-        > ../../diseno/datos/pesos_354df4b.npz
+        > datos_entrenamiento/pesos_354df4b.npz
     ../../.venv/bin/python -m herramientas.datos --rival nuestro --partidas 12000 --nodos 20000 \
-        --semilla 2001 --pesos ../../diseno/datos/pesos_354df4b.npz \
-        --salida ../../diseno/datos/r2_autojuego.npz
+        --semilla 2001 --pesos datos_entrenamiento/pesos_354df4b.npz \
+        --salida datos_entrenamiento/r2_autojuego.npz
     ../../.venv/bin/python -m herramientas.datos --rival montecarlo --partidas 1500 --nodos 20000 \
-        --reloj-rival 4 --semilla 2002 --pesos ../../diseno/datos/pesos_354df4b.npz \
-        --salida ../../diseno/datos/r2_montecarlo.npz
+        --reloj-rival 4 --semilla 2002 --pesos datos_entrenamiento/pesos_354df4b.npz \
+        --salida datos_entrenamiento/r2_montecarlo.npz
 Las partidas de autojuego se repiten igual con la misma semilla (nuestro bot juega por nodos);
 las de montecarlo no del todo, porque montecarlo piensa por reloj.
 

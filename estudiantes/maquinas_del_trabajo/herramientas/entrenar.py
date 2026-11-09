@@ -3,16 +3,15 @@
 Uso (desde estudiantes/maquinas_del_trabajo/). Así salieron los pesos actuales, `data/pesos.npz`
 (con los datos de herramientas/datos.py; ojo: `--l2-patrones 1e-3` y `--lambda 0.5` no son los
 valores por defecto, y sin ellos no se reproducen):
-    ../../.venv/bin/python -m herramientas.entrenar ../../diseno/datos/r2_autojuego.npz \
-        ../../diseno/datos/r2_montecarlo.npz --lambda 0.5 --l2-patrones 1e-3 \
-        --salida ../../diseno/datos/r2_pesos_l0.5.npz
-    cp ../../diseno/datos/r2_pesos_l0.5.npz data/pesos.npz
+    ../../.venv/bin/python -m herramientas.entrenar datos_entrenamiento/r2_autojuego.npz \
+        datos_entrenamiento/r2_montecarlo.npz --lambda 0.5 --l2-patrones 1e-3 \
+        --salida datos_entrenamiento/r2_pesos_l0.5.npz
+    cp datos_entrenamiento/r2_pesos_l0.5.npz data/pesos.npz
 
 El modelo es el mismo que usa `evaluacion.evaluar`: P(gana el bando que mueve) = σ(pesos ·
 rasgos). Se minimiza la entropía cruzada (con una L2 pequeña, L-BFGS de scipy) contra una
 etiqueta que mezcla quién ganó la partida con el valor que le dio nuestra búsqueda:
-`λ·(valor + 1)/2 + (1 − λ)·ganó` (diseño § 5.1; el resultado solo es muy ruidoso por los
-dados). Se aparta el 20 % de las PARTIDAS (no de las posiciones) para validar contra el
+`λ·(valor + 1)/2 + (1 − λ)·ganó` (el resultado solo es muy ruidoso por los dados). Se aparta el 20 % de las PARTIDAS (no de las posiciones) para validar contra el
 resultado real, y se imprime la pérdida y el acierto de los pesos actuales y de los ajustados.
 
 Si los datos traen las posiciones (`tabs`, `ptss`, `colores`), los rasgos y patrones se
