@@ -1,11 +1,12 @@
 """Reetiqueta posiciones ya guardadas con una búsqueda más profunda (offline, para entrenar).
 
-Uso (desde estudiantes/maquinas_del_trabajo/; los datos van fuera de la carpeta del equipo):
-    ../../.venv/bin/python -m herramientas.reetiquetar ../../diseno/datos/r2_autojuego.npz \
-        --muestra 150000 --nodos 500000 --procesos 7 --carpeta ../../diseno/datos/reet_autojuego
-    ../../.venv/bin/python -m herramientas.reetiquetar ../../diseno/datos/r2_autojuego.npz \
-        --muestra 150000 --carpeta ../../diseno/datos/reet_autojuego --juntar \
-        --salida ../../diseno/datos/r6_autojuego_500k.npz
+Uso (desde estudiantes/maquinas_del_trabajo/; los datos van a `datos_entrenamiento/`, fuera de
+git, como los de herramientas/datos.py):
+    ../../.venv/bin/python -m herramientas.reetiquetar datos_entrenamiento/r2_autojuego.npz \
+        --muestra 150000 --nodos 500000 --procesos 7 --carpeta datos_entrenamiento/reet_autojuego
+    ../../.venv/bin/python -m herramientas.reetiquetar datos_entrenamiento/r2_autojuego.npz \
+        --muestra 150000 --carpeta datos_entrenamiento/reet_autojuego --juntar \
+        --salida datos_entrenamiento/r6_autojuego_500k.npz
 
 Los datos de `herramientas.datos` traen el valor de una búsqueda de 20 000 nodos por posición; la
 arena mostró que a esa profundidad las diferencias de evaluación casi no se ven. Esta herramienta

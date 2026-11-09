@@ -12,9 +12,9 @@ Rasgos de F2 (s = bando que mueve, o = rival):
 - turno: una constante a favor del que mueve;
 - carrera: cuántas jugadas le faltan al rival menos cuántas nos faltan para anotar los puntos
   que quedan, contando solo los (3 − puntos) peones más cercanos a su meta. La última fila no
-  defiende: gana quien junte primero sus peones cerca de la meta (diseño, § 1.5);
+  defiende: gana quien junte primero sus peones cerca de la meta;
 - corredores: el cono de amenaza de un peón son las casillas desde donde un rival podría
-  atacarlo o cerrarle el paso antes de anotar (diseño, § 1.5): `|Δcol| ≤ ⌊(Δfilas − 1)/2⌋ + 1`
+  atacarlo o cerrarle el paso antes de anotar: `|Δcol| ≤ ⌊(Δfilas − 1)/2⌋ + 1`
   por delante de él. Un peón a 4 jugadas o menos de anotar vale distinto si en su cono no hay
   rivales (libre), hay uno (interceptado) o hay más (contenido, sin peso propio): una tabla por
   clase y por distancia (1–4);
@@ -29,7 +29,7 @@ Rasgos de F2 (s = bando que mueve, o = rival):
 
 El valor se recorta a ±0.95: de ahí para arriba solo caben victorias y derrotas seguras.
 
-**Carrera decidida (diseño, § 1.5; exacta, no depende de pesos):** un corredor es *seguro* si en
+**Carrera decidida (exacta, no depende de pesos):** un corredor es *seguro* si en
 su cono, ampliado una columna, no hay ningún peón (ni rival ni propio): nadie puede tocarlo y
 anota en tantas jugadas como su distancia. Si el que mueve anota lo que le falta con corredores
 seguros en `n` jugadas y el rival no puede hacerlo en menos de `n` ni con todos sus peones (cota
